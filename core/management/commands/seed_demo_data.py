@@ -14,6 +14,7 @@ import io
 import uuid
 from datetime import datetime, time, timedelta
 from decimal import Decimal
+from pathlib import Path
 
 from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand
@@ -123,6 +124,33 @@ CLIENT_PASSWORD = "ClientPass123!"
 
 CATEGORY_COLORS: dict[str, tuple[int, int, int]] = {
     slug: rgb for _, slug, _, rgb in CATEGORY_SPECS
+}
+
+SEED_VENUE_ASSETS_DIR = Path(__file__).resolve().parent / "seed_assets" / "venues"
+
+VENUE_LOGO_ASSETS: dict[str, str] = {
+    "pizza": "venue_01_napoli_pizza.jpg",
+    "wok": "venue_02_night_wok_ramen.jpg",
+    "market": "venue_03_fresh_market.jpg",
+    "pharmacy": "venue_04_health_pharmacy.jpg",
+    "pending": "venue_05_morning_coffee.jpg",
+    "burger24": "venue_07_kyiv_burger.jpg",
+    "sushi24": "venue_08_tokyo_sushi.jpg",
+    "pharma_left": "venue_09_pulse_pharmacy.jpg",
+    "minimarket": "venue_10_express_gastronom.jpg",
+    "nightpizza": "venue_11_evening_rome_pizza.jpg",
+    "nightgrill": "venue_12_smoke_coal_grill.jpg",
+    "trattoria": "venue_13_bella_roma.jpg",
+    "streetburger": "venue_14_smash_burger_podil.jpg",
+    "kyivbistro": "venue_15_borsch_varenyky.jpg",
+    "puzata": "venue_16_ukrainian_kitchen.jpg",
+    "bakery": "venue_17_bread_croissant.jpg",
+    "coffee_podil": "venue_18_specialty_coffee_podil.jpg",
+    "petshop": "venue_19_lapka_petshop.jpg",
+    "flowers_paused": "venue_20_flora_flowers.jpg",
+    "bistro_paused": "venue_21_bistro_provence.jpg",
+    "pending_sushi": "venue_22_osaka_sushi.jpg",
+    "pending_market": "venue_23_farm_shop.jpg",
 }
 
 
@@ -331,6 +359,36 @@ class Command(BaseCommand):
             )
         return mod
 
+    def _ensure_venue_logo(self, venue: Venue, venue_key: str, category_slug: str) -> None:
+        """Assign curated .jpg logo from seed_assets/venues/ (with PNG fallback), idempotently."""
+        asset_name = VENUE_LOGO_ASSETS.get(venue_key)
+        asset_path = SEED_VENUE_ASSETS_DIR / asset_name if asset_name else None
+        has_curated_asset = asset_path is not None and asset_path.is_file()
+
+        current_name = Path(venue.logo.name).name if venue.logo else ""
+        is_legacy_seed_png = current_name.startswith("seed_") and current_name.endswith(".png")
+
+        if venue.logo and not is_legacy_seed_png:
+            return
+
+        if has_curated_asset and asset_path is not None:
+            if is_legacy_seed_png:
+                venue.logo.delete(save=False)
+            venue.logo.save(
+                asset_name,
+                ContentFile(asset_path.read_bytes()),
+                save=True,
+            )
+            return
+
+        if not venue.logo:
+            png_bytes = _generate_venue_logo_png(venue_key, CATEGORY_COLORS[category_slug])
+            venue.logo.save(
+                f"seed_{venue_key}.png",
+                ContentFile(png_bytes),
+                save=True,
+            )
+
     def _ensure_venues_and_menus(
         self,
         admin: User,
@@ -377,16 +435,8 @@ class Command(BaseCommand):
             if update_fields:
                 venue.save(update_fields=[*update_fields, "updated_at"])
 
-            # Local deterministic PNG logo (idempotent, zero network requests)
-            if not venue.logo:
-                png_bytes = _generate_venue_logo_png(
-                    spec["key"], CATEGORY_COLORS[spec["category_slug"]]
-                )
-                venue.logo.save(
-                    f"seed_{spec['key']}.png",
-                    ContentFile(png_bytes),
-                    save=True,
-                )
+            # Local venue logo: prefer curated .jpg from seed_assets/venues/, fallback to generated PNG.
+            self._ensure_venue_logo(venue, spec["key"], spec["category_slug"])
 
             if spec["schedule_kind"] == "all_day":
                 schedule = _all_day_schedule()
