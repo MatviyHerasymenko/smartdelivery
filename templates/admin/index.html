@@ -1,0 +1,133 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static admin_pulse %}
+
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'admin/css/dashboard.css' %}">{% endblock %}
+
+{% block coltype %}colMS{% endblock %}
+
+{% block bodyclass %}{{ block.super }} dashboard{% endblock %}
+
+{% block nav-breadcrumbs %}{% endblock %}
+
+{% block nav-sidebar %}{% endblock %}
+
+{% block content %}
+<div id="content-main">
+    {% get_admin_operations_pulse as pulse %}
+
+    <div class="sd-admin-pulse">
+        <div class="sd-admin-pulse-head">
+            <div>
+                <h2 class="sd-admin-pulse-title">Операційний пульс платформи SmartDelivery</h2>
+                <div class="sd-admin-pulse-sub">
+                    Швидкий доступ до верифікації, звернень підтримки, виплат, затримок SLA та налаштувань тарифів.
+                </div>
+            </div>
+            <div class="sd-admin-pulse-actions">
+                <a href="/admin/core/platformsettings/{{ pulse.settings_id }}/change/" class="button" style="background: #0d6efd; color: #fff;">
+                    Параметри платформи (комісія / тарифи / PIN)
+                </a>
+                <a href="/admin/finance/summary/" class="button" style="background: #198754; color: #fff;">
+                    Фінансова аналітика (7 метрик)
+                </a>
+            </div>
+        </div>
+
+        <div class="sd-admin-pulse-grid">
+            <a href="/admin/accounts/user/?is_verified__exact=0&is_active__exact=1" class="sd-admin-kpi {% if pulse.unverified_total %}sd-admin-kpi--warn{% endif %}">
+                <div class="sd-admin-kpi-label">Очікують верифікації</div>
+                <div class="sd-admin-kpi-val {% if pulse.unverified_total %}sd-admin-kpi-val--warn{% endif %}">
+                    {{ pulse.unverified_total }}
+                </div>
+                <div class="sd-admin-kpi-meta">
+                    Партнерів: {{ pulse.unverified_partners }} &middot; Кур'єрів: {{ pulse.unverified_couriers }}
+                </div>
+            </a>
+
+            <a href="/admin/core/supportticket/?ticket_status__in=open,in_progress" class="sd-admin-kpi {% if pulse.urgent_tickets %}sd-admin-kpi--danger{% elif pulse.open_tickets %}sd-admin-kpi--warn{% endif %}">
+                <div class="sd-admin-kpi-label">Звернення підтримки</div>
+                <div class="sd-admin-kpi-val {% if pulse.urgent_tickets %}sd-admin-kpi-val--danger{% elif pulse.open_tickets %}sd-admin-kpi-val--warn{% endif %}">
+                    {{ pulse.open_tickets }}
+                </div>
+                <div class="sd-admin-kpi-meta" {% if pulse.urgent_tickets %}style="color: #dc2626; font-weight: 600;"{% endif %}>
+                    Термінових форс-мажорів: {{ pulse.urgent_tickets }}
+                </div>
+            </a>
+
+            <a href="/admin/finance/financerequest/?request_status__exact=pending" class="sd-admin-kpi {% if pulse.pending_finance_requests %}sd-admin-kpi--info{% endif %}">
+                <div class="sd-admin-kpi-label">Заявки на виплати / готівку</div>
+                <div class="sd-admin-kpi-val {% if pulse.pending_finance_requests %}sd-admin-kpi-val--info{% endif %}">
+                    {{ pulse.pending_finance_requests }}
+                </div>
+                <div class="sd-admin-kpi-meta">Очікують схвалення</div>
+            </a>
+
+            <a href="/admin/orders/order/?sla_state=overdue" class="sd-admin-kpi {% if pulse.stuck_orders %}sd-admin-kpi--danger{% endif %}">
+                <div class="sd-admin-kpi-label">Завислі замовлення (SLA)</div>
+                <div class="sd-admin-kpi-val {% if pulse.stuck_orders %}sd-admin-kpi-val--danger{% endif %}">
+                    {{ pulse.stuck_orders }}
+                </div>
+                <div class="sd-admin-kpi-meta">Затримка забору або доставки</div>
+            </a>
+
+            <a href="/admin/accounts/courierprofile/" class="sd-admin-kpi {% if pulse.couriers_near_cash_limit %}sd-admin-kpi--warn{% endif %}">
+                <div class="sd-admin-kpi-label">Кур'єри біля ліміту готівки</div>
+                <div class="sd-admin-kpi-val {% if pulse.couriers_near_cash_limit %}sd-admin-kpi-val--warn{% endif %}">
+                    {{ pulse.couriers_near_cash_limit }}
+                </div>
+                <div class="sd-admin-kpi-meta">&ge; 80% ліміту готівки</div>
+            </a>
+
+            <a href="/admin/finance/clientdebt/?status__exact=open" class="sd-admin-kpi {% if pulse.open_debts %}sd-admin-kpi--danger{% endif %}">
+                <div class="sd-admin-kpi-label">Відкриті борги клієнтів</div>
+                <div class="sd-admin-kpi-val {% if pulse.open_debts %}sd-admin-kpi-val--danger{% endif %}">
+                    {{ pulse.open_debts }}
+                </div>
+                <div class="sd-admin-kpi-meta">Блокують нові замовлення</div>
+            </a>
+        </div>
+
+        <div class="sd-admin-pulse-tip">
+            <strong>Швидка підказка адміністратору:</strong>
+            верифікувати партнера чи кур'єра можна кнопкою <strong>«✓ Верифікувати»</strong> прямо в таблиці або всередині картки
+            <a href="/admin/accounts/user/">Користувача</a>, <a href="/admin/catalog/venue/">Закладу</a> чи <a href="/admin/accounts/courierprofile/">Кур'єра</a>.
+            Індивідуальну комісію закладу та мінімальний чек задайте всередині картки <a href="/admin/catalog/venue/">Закладу</a> (блок «Комісія, мінімальне замовлення та фінанси»).
+        </div>
+    </div>
+
+    {% include "admin/app_list.html" with app_list=app_list show_changelinks=True %}
+</div>
+{% endblock %}
+
+{% block sidebar %}
+<div id="content-related">
+    <div class="module" id="recent-actions-module">
+        <h2>{% translate 'Recent actions' %}</h2>
+        <h3>{% translate 'My actions' %}</h3>
+            {% load log %}
+            {% get_admin_log 10 as admin_log for_user user %}
+            {% if not admin_log %}
+            <p>{% translate 'None available' %}</p>
+            {% else %}
+            <ul class="actionlist">
+            {% for entry in admin_log %}
+            <li class="{% if entry.is_addition %}addlink{% endif %}{% if entry.is_change %}changelink{% endif %}{% if entry.is_deletion %}deletelink{% endif %}">
+                <span class="visually-hidden">{% if entry.is_addition %}{% translate 'Added:' %}{% elif entry.is_change %}{% translate 'Changed:' %}{% elif entry.is_deletion %}{% translate 'Deleted:' %}{% endif %}</span>
+                {% if entry.is_deletion or not entry.get_admin_url %}
+                    {{ entry.object_repr }}
+                {% else %}
+                    <a href="{{ entry.get_admin_url }}">{{ entry.object_repr }}</a>
+                {% endif %}
+                <br>
+                {% if entry.content_type %}
+                    <span class="mini quiet">{% filter capfirst %}{{ entry.content_type.name }}{% endfilter %}</span>
+                {% else %}
+                    <span class="mini quiet">{% translate 'Unknown content' %}</span>
+                {% endif %}
+            </li>
+            {% endfor %}
+            </ul>
+            {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<div id="content-main">
+    <div class="module" style="padding: 16px; max-width: 720px;">
+        <h2 style="margin-top: 0;">{{ title }}</h2>
+        <p>
+            <strong>Проводка:</strong> #{{ entry.pk }} — {{ entry.get_entry_type_display }}<br>
+            <strong>Сума оригіналу:</strong> {{ entry.amount|floatformat:2 }} грн<br>
+            <strong>Рахунок:</strong>
+            {% if entry.venue %}Заклад «{{ entry.venue.name }}»{% elif entry.courier %}Кур'єр {{ entry.courier.user.full_name }} ({{ entry.courier.user.email }}){% endif %}<br>
+            <strong>Коментар оригіналу:</strong> {{ entry.memo|default:"—" }}
+        </p>
+
+        {% if error_message %}
+            <p class="errornote">{{ error_message }}</p>
+        {% endif %}
+
+        <form method="post" action="">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="{{ action_name }}">
+            {% for obj_id in selected_ids %}
+                <input type="hidden" name="_selected_action" value="{{ obj_id }}">
+            {% endfor %}
+            <input type="hidden" name="apply" value="1">
+
+            <div class="form-row">
+                <label for="id_reason" class="required">Причина сторнування (обов'язково):</label>
+                <textarea id="id_reason" name="reason" rows="3" cols="60" maxlength="500" required class="vLargeTextField">{{ reason_value }}</textarea>
+                <p class="help">Буде створено дзеркальну проводку з протилежним знаком. Оригінал залишиться у журналі назавжди.</p>
+            </div>
+
+            <div class="submit-row">
+                <input type="submit" value="Створити сторно" class="default">
+                <a href="{% url 'admin:finance_ledgerentry_changelist' %}" class="button cancel-link">Скасувати</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

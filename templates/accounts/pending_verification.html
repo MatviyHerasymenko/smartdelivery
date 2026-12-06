@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block title %}Очікує верифікації — SmartDelivery{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-md-8 col-lg-6">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4 text-center">
+                <div class="badge bg-warning text-dark mb-3 px-3 py-2 fs-6">
+                    Очікує верифікації
+                </div>
+                <h1 class="h4 mb-3">Ваш обліковий запис на перевірці</h1>
+                <p class="text-muted mb-4">
+                    Обліковий запис <strong>{{ request.user.email }}</strong>
+                    ({{ request.user.get_role_display }}) успішно зареєстровано, але ще не верифіковано адміністратором платформи.
+                </p>
+
+                <div class="alert alert-light border text-start small mb-4">
+                    {% if request.user.role == 'partner' %}
+                        До підтвердження адміністратором заклад не відображається в каталозі, а панель керування замовленнями недоступна.
+                    {% elif request.user.role == 'courier' %}
+                        До підтвердження адміністратором черга доступних замовлень та робочі екрани кур'єра недоступні.
+                    {% else %}
+                        Після верифікації адміністратором оновіть цю сторінку для переходу до робочого кабінету.
+                    {% endif %}
+                </div>
+
+                <div class="d-flex justify-content-center gap-2 flex-wrap">
+                    <a href="{% url 'accounts:pending_verification' %}" class="btn btn-outline-primary btn-touch">
+                        Перевірити статус
+                    </a>
+                    <form method="post" action="{% url 'accounts:logout' %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-secondary btn-touch">Вийти</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

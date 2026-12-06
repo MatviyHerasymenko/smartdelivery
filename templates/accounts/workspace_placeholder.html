@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}{{ workspace_title }} — SmartDelivery{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <h1 class="h4 mb-0">{{ workspace_title }}</h1>
+                    <span class="badge bg-success">Верифіковано</span>
+                </div>
+                <p class="text-muted mb-3">{{ workspace_description }}</p>
+
+                {% if request.user.role == 'partner' %}
+                    <div class="d-flex gap-2 flex-wrap">
+                        <a href="{% url 'orders:partner_dashboard' %}" class="btn btn-primary btn-sm">Замовлення</a>
+                        <a href="{% url 'catalog:partner_menu' %}" class="btn btn-outline-primary btn-sm">Управління меню</a>
+                        <a href="{% url 'catalog:partner_schedule' %}" class="btn btn-outline-primary btn-sm">Графік роботи</a>
+                        <a href="{% url 'catalog:partner_profile' %}" class="btn btn-outline-primary btn-sm">Профіль закладу</a>
+                        <a href="{% url 'finance:partner_summary' %}" class="btn btn-outline-primary btn-sm">Фінанси</a>
+                    </div>
+                {% elif request.user.role == 'courier' %}
+                    <div class="d-flex gap-2 flex-wrap">
+                        <a href="{% url 'courier:queue' %}" class="btn btn-primary btn-sm">Черга замовлень</a>
+                        <a href="{% url 'courier:active_order' %}" class="btn btn-outline-primary btn-sm">Активне замовлення</a>
+                        <a href="{% url 'finance:courier_summary' %}" class="btn btn-outline-primary btn-sm">Фінанси кур'єра</a>
+                        <a href="{% url 'accounts:courier_profile' %}" class="btn btn-outline-secondary btn-sm">Профіль кур'єра</a>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

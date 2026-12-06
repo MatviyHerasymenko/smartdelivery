@@ -1,0 +1,37 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<div style="max-width: 680px;">
+    <h1>{{ title }}</h1>
+    <div style="padding: 14px; border: 1px solid #d0d7de; border-radius: 6px; background: #f8fafc; margin-bottom: 16px;">
+        <p style="margin: 0 0 6px;"><strong>Замовлення:</strong> #{{ order.pk }} ({{ order.venue.name }})</p>
+        <p style="margin: 0 0 6px;"><strong>Клієнт:</strong> {{ order.client.full_name }} ({{ order.contact_phone }})</p>
+        <p style="margin: 0 0 6px;"><strong>Кур'єр:</strong> {{ order.courier.user.full_name }}</p>
+        <p style="margin: 0;"><strong>Оплата:</strong> {{ order.get_payment_method_display }} — {{ order.total }} грн</p>
+    </div>
+
+    {% if error_message %}
+        <p class="errornote">{{ error_message }}</p>
+    {% endif %}
+
+    <form method="post">
+        {% csrf_token %}
+        {% if order.payment_method == 'cash' %}
+            <div style="margin-bottom: 14px; padding: 10px; background: #fff3cd; border: 1px solid #ffecb5; border-radius: 5px;">
+                <label>
+                    <input type="checkbox" name="cash_received" value="1" required>
+                    Підтверджую, що кур'єр отримав готівку {{ order.total }} грн від клієнта
+                </label>
+            </div>
+        {% endif %}
+        <div style="margin-bottom: 14px;">
+            <label for="id_reason_text" style="display: block; font-weight: 600; margin-bottom: 6px;">
+                Причина підтвердження вручення без PIN-коду (обов'язково, записується в аудит):
+            </label>
+            <textarea id="id_reason_text" name="reason_text" rows="4" required style="width: 100%; padding: 8px;">{{ reason_value }}</textarea>
+        </div>
+        <button type="submit" class="default" style="padding: 8px 16px;">Підтвердити доставку (T13)</button>
+        <a href="{% url 'admin:orders_order_change' order.pk %}" class="button" style="margin-left: 8px;">Скасувати</a>
+    </form>
+</div>
+{% endblock %}

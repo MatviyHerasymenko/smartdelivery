@@ -1,0 +1,42 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<div id="content-main">
+    <div class="module" style="padding: 16px; max-width: 680px;">
+        <h2 style="margin-top: 0;">{{ title }}</h2>
+        <p>
+            <strong>Заклад:</strong> {{ venue.name }} ({{ venue.owner.email }})<br>
+            <strong>Доступний баланс до виплати:</strong> <strong>{{ balance|floatformat:2 }} грн</strong>
+        </p>
+
+        {% if error_message %}
+            <p class="errornote">{{ error_message }}</p>
+        {% endif %}
+
+        <form method="post" action="">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="{{ action_name }}">
+            {% for obj_id in selected_ids %}
+                <input type="hidden" name="_selected_action" value="{{ obj_id }}">
+            {% endfor %}
+            <input type="hidden" name="apply" value="1">
+
+            <div class="form-row">
+                <label for="id_amount" class="required">Сума виплати (грн):</label>
+                <input id="id_amount" type="text" name="amount" value="{{ amount_value }}" required placeholder="Наприклад, 425.00" class="vTextField">
+                <p class="help">Має бути більше 0.00 та не перевищувати поточний баланс ({{ balance|floatformat:2 }} грн).</p>
+            </div>
+
+            <div class="form-row">
+                <label for="id_memo">Коментар (необов'язково):</label>
+                <textarea id="id_memo" name="memo" rows="3" cols="50" maxlength="500" class="vLargeTextField">{{ memo_value }}</textarea>
+            </div>
+
+            <div class="submit-row">
+                <input type="submit" value="Підтвердити виплату партнеру" class="default">
+                <a href="{% url 'admin:catalog_venue_changelist' %}" class="button cancel-link">Скасувати</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

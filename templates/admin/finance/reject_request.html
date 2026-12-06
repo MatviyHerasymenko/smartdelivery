@@ -1,0 +1,29 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<div style="max-width: 640px;">
+    <h1>{{ title }}</h1>
+    <div style="padding: 14px; border: 1px solid #d0d7de; border-radius: 6px; background: #f8fafc; margin-bottom: 16px;">
+        <p style="margin: 0 0 6px;"><strong>Ініціатор:</strong> {{ req_obj.requester }}</p>
+        <p style="margin: 0 0 6px;"><strong>Тип:</strong> {{ req_obj.get_request_type_display }}</p>
+        <p style="margin: 0 0 6px;"><strong>Сума:</strong> {{ req_obj.amount }} грн</p>
+        <p style="margin: 0;"><strong>Реквізити / коментар:</strong> {{ req_obj.payment_details }}</p>
+    </div>
+
+    {% if error_message %}
+        <p class="errornote">{{ error_message }}</p>
+    {% endif %}
+
+    <form method="post">
+        {% csrf_token %}
+        <div style="margin-bottom: 14px;">
+            <label for="id_admin_note" style="display: block; font-weight: 600; margin-bottom: 6px;">
+                Причина відхилення заявки (обов'язково):
+            </label>
+            <textarea id="id_admin_note" name="admin_note" rows="4" required style="width: 100%; padding: 8px;">{{ note_value }}</textarea>
+        </div>
+        <button type="submit" class="default" style="padding: 8px 16px;">Відхилити заявку</button>
+        <a href="{% url 'admin:finance_financerequest_changelist' %}" class="button" style="margin-left: 8px;">Скасувати</a>
+    </form>
+</div>
+{% endblock %}

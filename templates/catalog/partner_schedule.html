@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+
+{% block title %}Графік роботи — {{ venue.name }} — SmartDelivery{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+        <h1 class="h4 mb-0">Графік роботи: {{ venue.name }}</h1>
+        <div class="text-muted small">Часовий пояс: Europe/Kyiv</div>
+    </div>
+</div>
+
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-3">
+        <div>
+            <div class="fw-semibold mb-1">
+                Поточний статус у каталозі:
+                {% if is_open_now %}
+                    <span class="badge bg-success">Відкрито</span>
+                {% elif not venue.is_accepting_orders %}
+                    <span class="badge bg-warning text-dark">Прийом призупинено</span>
+                {% else %}
+                    <span class="badge bg-secondary">Зачинено за графіком</span>
+                {% endif %}
+            </div>
+            <div class="small text-muted">
+                Сьогодні за графіком: {{ today_schedule }}
+            </div>
+        </div>
+        <a href="{% url 'orders:partner_dashboard' %}" class="btn btn-outline-primary btn-sm btn-touch">
+            Керувати прийомом замовлень &rarr;
+        </a>
+    </div>
+</div>
+
+<div class="card shadow-sm border-0">
+    <div class="card-body p-3 p-md-4">
+        <h2 class="h5 mb-2">Тижневий графік роботи</h2>
+        <p class="small text-muted mb-3">
+            Якщо час закриття менший за час відкриття (наприклад, <strong>18:00–02:00</strong>), система автоматично трактує це як нічну зміну із закриттям наступної доби.
+        </p>
+
+        <form method="post" action="{% url 'catalog:partner_schedule' %}">
+            {% csrf_token %}
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead>
+                        <tr>
+                            <th>День тижня</th>
+                            <th>Режим</th>
+                            <th>Відкриття</th>
+                            <th>Закриття</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for day_form in day_forms %}
+                            <tr class="sd-schedule-row">
+                                <td class="fw-medium">
+                                    {{ day_form.weekday }}
+                                    {{ day_form.weekday_label }}
+                                    {% if day_form.non_field_errors %}
+                                        <div class="text-danger small">{{ day_form.non_field_errors|join:", " }}</div>
+                                    {% endif %}
+                                </td>
+                                <td style="min-width: 150px;">{{ day_form.mode }}</td>
+                                <td style="min-width: 120px;">{{ day_form.opens_at }}</td>
+                                <td style="min-width: 120px;">{{ day_form.closes_at }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-touch">Зберегти графік</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    function syncRow(row) {
+        const modeSelect = row.querySelector(".sd-schedule-mode");
+        const timeInputs = row.querySelectorAll(".sd-schedule-time");
+        if (!modeSelect) return;
+        const isHours = modeSelect.value === "hours";
+        timeInputs.forEach(function (inp) {
+            inp.disabled = !isHours;
+            inp.required = isHours;
+            if (!isHours) {
+                inp.value = "";
+            }
+        });
+    }
+
+    document.querySelectorAll(".sd-schedule-row").forEach(function (row) {
+        const modeSelect = row.querySelector(".sd-schedule-mode");
+        if (modeSelect) {
+            modeSelect.addEventListener("change", function () {
+                syncRow(row);
+            });
+            syncRow(row);
+        }
+    });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+
+{% block title %}Вхід — SmartDelivery{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-2 py-md-3">
+    <div class="col-12 col-sm-10 col-md-7 col-lg-5">
+        <div class="text-center mb-3">
+            <span class="sd-brand-mark mx-auto mb-2" style="width: 44px; height: 44px; border-radius: 12px;" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11v14H5z"/><path d="M15 8h4l3 4v5h-7V8z"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+            </span>
+            <div class="fw-bold fs-5">SmartDelivery</div>
+        </div>
+        <div class="card sd-auth-card">
+            <div class="card-body p-4">
+                <ul class="nav nav-pills nav-fill sd-auth-tabs bg-light p-1 rounded-3 mb-4" role="tablist">
+                    <li class="nav-item">
+                        <a class="nav-link active" aria-current="page" href="{% url 'accounts:login' %}">Вхід</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'accounts:register' %}">Реєстрація</a>
+                    </li>
+                </ul>
+
+                <h1 class="h5 mb-3 text-center">Вхід у SmartDelivery</h1>
+
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger" role="alert">
+                        {% for error in form.non_field_errors %}
+                            <div>{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <form method="post" novalidate>
+                    {% csrf_token %}
+                    {% if next %}
+                        <input type="hidden" name="next" value="{{ next }}">
+                    {% endif %}
+
+                    <div class="mb-3">
+                        <label for="{{ form.email.id_for_label }}" class="form-label">{{ form.email.label }}</label>
+                        {{ form.email }}
+                        {% if form.email.errors %}
+                            <div class="invalid-feedback d-block">{{ form.email.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="mb-4">
+                        <label for="{{ form.password.id_for_label }}" class="form-label">{{ form.password.label }}</label>
+                        <div class="input-group">
+                            {{ form.password }}
+                            <button
+                                type="button"
+                                class="btn btn-outline-secondary sd-password-toggle"
+                                aria-label="Показати пароль"
+                                title="Показати пароль"
+                            ></button>
+                        </div>
+                        {% if form.password.errors %}
+                            <div class="invalid-feedback d-block">{{ form.password.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100 btn-touch">Увійти</button>
+                </form>
+
+                <hr class="my-4">
+                <p class="text-center text-muted small mb-2">
+                    Немає облікового запису?
+                    <a href="{% url 'accounts:register' %}">Зареєструватися</a>
+                </p>
+                <p class="text-center text-muted small mb-0">
+                    Забули пароль? Зверніться до адміністратора платформи SmartDelivery для скидання доступу.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

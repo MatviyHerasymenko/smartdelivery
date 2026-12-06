@@ -1,0 +1,366 @@
+{% extends "base.html" %}
+{% load static tz %}
+
+{% block title %}Черга замовлень кур'єра — SmartDelivery{% endblock %}
+
+{% block extra_css %}
+<link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+>
+<style>
+    .sd-courier-map {
+        height: 300px;
+        width: 100%;
+        border-radius: 0.375rem;
+        background-color: #e9ecef;
+    }
+    .sd-legend-dot {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div
+    id="sdCourierQueueRoot"
+    data-poll-url="{{ poll_url }}"
+    data-toggle-online-url="{{ toggle_online_url }}"
+    data-initial-lat="{{ courier_lat|default:'' }}"
+    data-initial-lng="{{ courier_lng|default:'' }}"
+>
+    <!-- Header & Online/Offline switch -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h1 class="h4 mb-0">Черга замовлень</h1>
+            <div class="text-muted small">
+                Автоматичне оновлення кожні 4 с &middot; Пошук кур'єра: {{ courier_search_timeout_min }} хв
+                <span id="sdQueuePollTime" class="ms-1"></span>
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <span
+                id="sdCourierOnlineBadge"
+                class="badge {% if profile.is_online %}bg-success{% else %}bg-secondary{% endif %} px-3 py-2"
+            >
+                {% if profile.is_online %}Онлайн{% else %}Офлайн{% endif %}
+            </span>
+
+            <form
+                id="sdCourierOnlineForm"
+                method="post"
+                action="{{ toggle_online_url }}"
+                class="d-inline"
+            >
+                {% csrf_token %}
+                <input
+                    type="hidden"
+                    id="sdCourierNextOnlineInput"
+                    name="is_online"
+                    value="{% if profile.is_online %}false{% else %}true{% endif %}"
+                >
+                <button
+                    type="submit"
+                    id="sdCourierOnlineToggleBtn"
+                    class="btn btn-sm btn-touch {% if profile.is_online %}btn-outline-secondary{% else %}btn-success{% endif %}"
+                    {% if active_order and profile.is_online %}disabled title="Неможливо перейти в Офлайн, поки є активне замовлення"{% endif %}
+                >
+                    {% if profile.is_online %}Перейти в Офлайн{% else %}Перейти в Онлайн{% endif %}
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Connection & action alerts -->
+    <div
+        id="sdCourierConnectionBanner"
+        class="alert alert-warning sd-connection-banner d-none"
+        role="status"
+    >
+        Втрачено з'єднання із сервером. Спроба автоматичного відновлення...
+    </div>
+
+    <div id="sdCourierActionAlert" class="alert d-none" role="alert"></div>
+
+    <!-- Active order banner -->
+    <div
+        id="sdActiveOrderBanner"
+        class="alert alert-primary d-flex justify-content-between align-items-center flex-wrap gap-2 {% if not active_order %}d-none{% endif %}"
+        role="status"
+    >
+        <div>
+            <strong>У вас є активне замовлення</strong>
+            <span id="sdActiveOrderBannerNum">{% if active_order %}№{{ active_order.pk }}{% endif %}</span>.
+            Прийняття нового замовлення та перехід в «Офлайн» недоступні до завершення поточної доставки.
+        </div>
+        <a
+            id="sdActiveOrderBannerLink"
+            href="{% url 'courier:active_order' %}"
+            class="btn btn-primary btn-sm btn-touch"
+        >
+            Перейти до активного замовлення
+        </a>
+    </div>
+
+    <!-- Offline notice -->
+    <div
+        id="sdOfflineNotice"
+        class="alert alert-secondary small {% if profile.is_online %}d-none{% endif %}"
+        role="status"
+    >
+        Ви зараз у режимі <strong>«Офлайн»</strong>. Перейдіть у статус <strong>«Онлайн»</strong>, щоб приймати замовлення з черги.
+    </div>
+
+    <!-- Cash limit warning -->
+    <div
+        id="sdCashLimitBanner"
+        class="alert alert-warning small {% if not cash_limit_reached %}d-none{% endif %}"
+        role="alert"
+    >
+        Досягнуто ліміт готівки на руках (<span id="sdCashLimitBannerVal">{{ cash_on_hand }} / {{ courier_cash_limit }} грн</span>).
+        Готівкові замовлення тимчасово недоступні, але замовлення з оплатою карткою можна приймати.
+    </div>
+
+    <!-- Compact summary bar -->
+    <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3">
+            <div class="card sd-kpi-card text-center h-100">
+                <div class="card-body py-2 px-2">
+                    <div class="small text-muted">У черзі</div>
+                    <div id="sdQueueCount" class="fs-5 fw-bold text-dark sd-num">{{ queue_items|length }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card sd-kpi-card text-center h-100">
+                <div class="card-body py-2 px-2">
+                    <div class="small text-muted">Доставлено сьогодні</div>
+                    <div class="fs-5 fw-bold text-success sd-num">{{ today_stats.delivered_count }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card sd-kpi-card text-center h-100">
+                <div class="card-body py-2 px-2">
+                    <div class="small text-muted">Готівка / Ліміт</div>
+                    <div id="sdCashOnHandSummary" class="small fw-bold text-dark mt-1 sd-num">
+                        {{ cash_on_hand }} / {{ courier_cash_limit }} грн
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card sd-kpi-card text-center h-100">
+                <div class="card-body py-2 px-2">
+                    <div class="small text-muted">Мій рейтинг</div>
+                    <div class="fs-5 fw-bold sd-num">
+                        {% if courier_rating_summary and courier_rating_summary.has_ratings %}
+                            <span class="sd-star-icon" aria-hidden="true">&#9733;</span>
+                            {{ courier_rating_summary.display_average }}
+                            <span class="small fw-normal text-muted">({{ courier_rating_summary.count }})</span>
+                        {% else %}
+                            <span class="small fw-medium text-muted">Новий</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Map section -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body p-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <h2 class="h6 mb-0">Карта закладів і точок доставки</h2>
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    <button
+                        type="button"
+                        id="sdCourierGeoBtn"
+                        class="btn btn-outline-primary btn-sm btn-touch"
+                    >
+                        Показати відстань до закладів
+                    </button>
+                    <button
+                        type="button"
+                        id="sdCourierGeoClearBtn"
+                        class="btn btn-outline-secondary btn-sm {% if not courier_lat %}d-none{% endif %}"
+                    >
+                        Скинути позицію
+                    </button>
+                </div>
+            </div>
+
+            <div id="sdCourierGeoStatus" class="small text-muted mb-2">
+                {% if courier_lat and courier_lng %}
+                    Позицію застосовано для розрахунку відстані до закладів (не зберігається на сервері).
+                {% else %}
+                    За вашою згодою координати передаються лише в запиті для розрахунку відстані до закладу і не зберігаються в базі даних.
+                {% endif %}
+            </div>
+
+            <div
+                id="sdCourierTileAlert"
+                class="alert alert-warning small py-2 d-none"
+                role="alert"
+            >
+                Сервіс тайлів карти тимчасово недоступний. Ви можете користуватися списком замовлень нижче.
+            </div>
+
+            <div
+                id="sdCourierQueueMap"
+                class="sd-courier-map border mb-2"
+                aria-label="Карта доступних замовлень"
+            ></div>
+
+            <div class="d-flex flex-wrap gap-3 small text-muted">
+                <span>
+                    <span class="sd-legend-dot me-1" style="background-color: #2563eb;"></span>
+                    Ваша позиція
+                </span>
+                <span>
+                    <span class="sd-legend-dot me-1" style="background-color: #0f172a;"></span>
+                    Заклад (забір)
+                </span>
+                <span>
+                    <span class="sd-legend-dot me-1" style="background-color: #059669;"></span>
+                    Адреса доставки
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Queue cards list -->
+    <section aria-labelledby="queueListHeading">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <h2 id="queueListHeading" class="h5 mb-0">Доступні замовлення</h2>
+            <a href="{% url 'courier:active_order' %}" class="btn btn-outline-primary btn-sm">
+                Активне замовлення
+            </a>
+        </div>
+
+        <div id="sdCourierQueueList" class="row g-3">
+            {% for item in queue_items %}
+                <div class="col-12 col-lg-6">
+                    <article class="card shadow-sm border-0 h-100">
+                        <div class="card-body p-3 d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                                <div>
+                                    <h3 class="h6 mb-1">Замовлення №{{ item.order.pk }}</h3>
+                                    <div class="small text-muted">
+                                        Підтверджено:
+                                        {% if item.order.confirmed_at %}
+                                            {% timezone "Europe/Kyiv" %}{{ item.order.confirmed_at|date:"H:i" }}{% endtimezone %}
+                                        {% else %}
+                                            —
+                                        {% endif %}
+                                        (Київ)
+                                    </div>
+                                </div>
+                                <div class="d-flex flex-wrap gap-1">
+                                    {% if item.order.ready_at %}
+                                        <span class="badge text-bg-success">Готове до видачі</span>
+                                    {% else %}
+                                        <span class="badge text-bg-warning">
+                                            Готується{% if item.order.estimated_prep_minutes %} (~{{ item.order.estimated_prep_minutes }} хв){% endif %}
+                                        </span>
+                                    {% endif %}
+                                    <span class="badge text-bg-light border">
+                                        {{ item.order.get_payment_method_display }}
+                                    </span>
+                                    {% if item.order.items_units_count %}
+                                        <span class="badge text-bg-light border">
+                                            {{ item.order.items_lines_count }} поз. &middot; {{ item.order.items_units_count }} од.
+                                        </span>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            <div class="sd-route-stops small mb-3 flex-grow-1">
+                                <div class="sd-route-stop mb-2">
+                                    <div class="fw-semibold">{{ item.order.venue.name }}</div>
+                                    <div class="text-muted">{{ item.order.venue.address_text }}</div>
+                                </div>
+                                <div class="sd-route-stop sd-route-stop--drop mb-2">
+                                    <div class="fw-semibold">
+                                        {{ item.order.delivery_address_text|default:"Точка на карті" }}
+                                        {% if item.order.delivery_floor %}
+                                            <span class="badge text-bg-secondary ms-1">Поверх {{ item.order.delivery_floor }}</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="text-muted">
+                                        Відстань доставки: <strong>{{ item.order.distance_km }} км</strong>
+                                        {% if item.distance_to_venue_km is not None %}
+                                            &middot; До закладу: <strong>{{ item.distance_to_venue_km }} км</strong>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                <div class="pt-1 border-top">
+                                    <strong>Винагорода кур'єра:</strong>
+                                    <span class="fw-bold text-success sd-num">{{ item.order.delivery_fee }} грн</span>
+                                    &middot; <span class="text-muted sd-num">Сума замовлення: {{ item.order.total }} грн</span>
+                                    {% if item.order.cash_change_from %}
+                                        <span class="badge text-bg-warning ms-1">Решта з {{ item.order.cash_change_from }} грн</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            {% if not item.is_cash_available %}
+                                <div class="alert alert-warning py-1 px-2 small mb-2">
+                                    Недоступно: досягнуто ліміт готівки на руках.
+                                </div>
+                            {% endif %}
+
+                            <div class="pt-2 border-top mt-auto">
+                                <form
+                                    method="post"
+                                    action="{% url 'courier:accept_order' item.order.pk %}"
+                                    class="js-courier-accept-form"
+                                >
+                                    {% csrf_token %}
+                                    <button
+                                        type="submit"
+                                        class="btn btn-primary w-100 btn-touch"
+                                        {% if not item.is_acceptable %}disabled{% endif %}
+                                    >
+                                        Прийняти замовлення
+                                    </button>
+                                </form>
+                                {% if item.unavailable_reason %}
+                                    <div class="small text-muted mt-1">{{ item.unavailable_reason }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </article>
+                </div>
+            {% empty %}
+                <div class="col-12">
+                    <div class="card shadow-sm border-0">
+                        <div class="card-body text-center text-muted py-5">
+                            <p class="mb-1 fw-semibold">Наразі в черзі немає доступних замовлень.</p>
+                            <p class="small mb-0">Список оновлюється автоматично кожні 4 секунди.</p>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+
+{{ initial_queue_payload|json_script:"sdInitialQueueData" }}
+{% endblock %}
+
+{% block extra_js %}
+<script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+></script>
+<script src="{% static 'js/polling.js' %}"></script>
+<script src="{% static 'js/courier_queue.js' %}"></script>
+{% endblock %}

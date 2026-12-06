@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+
+{% block title %}Кошик — SmartDelivery{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h1 class="h4 mb-0">Кошик</h1>
+    <a href="{% url 'catalog:home' %}" class="btn btn-outline-secondary btn-sm btn-touch">
+        &larr; До каталогу
+    </a>
+</div>
+
+{% if summary.lines %}
+    <div class="card shadow-sm border-0 mb-3">
+        <div class="card-body p-3 p-md-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <div class="small text-muted">Заклад</div>
+                    <h2 class="h5 mb-0">
+                        {% if summary.venue %}
+                            <a href="{% url 'catalog:venue_detail' summary.venue.pk %}" class="text-decoration-none">
+                                {{ summary.venue.name }}
+                            </a>
+                            {% if venue_is_open %}
+                                <span class="badge bg-success ms-1 fs-6 fw-normal">Відкрито</span>
+                            {% elif venue_is_paused %}
+                                <span class="badge bg-warning text-dark ms-1 fs-6 fw-normal">Прийом призупинено</span>
+                            {% else %}
+                                <span class="badge bg-secondary ms-1 fs-6 fw-normal">Зачинено</span>
+                            {% endif %}
+                        {% endif %}
+                    </h2>
+                </div>
+                <form method="post" action="{% url 'orders:cart_clear' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-danger btn-sm btn-touch">
+                        Очистити кошик
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    {% if summary.has_issues %}
+        <div class="alert alert-warning" role="alert">
+            Деякі позиції або модифікатори в кошику стали недоступними (стоп-лист) або змінили правила вибору. Видаліть проблемні позиції перед оформленням.
+        </div>
+    {% endif %}
+
+    {% if venue_is_paused %}
+        <div class="alert alert-warning" role="alert">
+            Заклад тимчасово призупинив прийом нових замовлень. Ви можете переглядати кошик, але оформлення тимчасово недоступне.
+        </div>
+    {% elif not venue_is_open %}
+        <div class="alert alert-warning" role="alert">
+            Заклад зараз зачинено. Ви можете переглядати кошик, але оформлення доступне лише у робочий час.
+        </div>
+    {% endif %}
+
+    {% if summary.min_order_shortfall > 0 %}
+        <div class="alert alert-info" role="alert">
+            Мінімальна сума замовлення у закладі — <strong>{{ summary.min_order_amount }} грн</strong> (без доставки).
+            Додайте позицій ще на <strong>{{ summary.min_order_shortfall }} грн</strong>, щоб оформити замовлення.
+        </div>
+    {% endif %}
+
+    {% if within_range == False %}
+        <div class="alert alert-warning" role="alert">
+            Обрана адреса знаходиться на відстані <strong>{{ distance_km }} км</strong> від закладу (максимум {{ max_delivery_distance_km }} км).
+            Щоб оформити доставку, <a href="{% url 'catalog:home' %}" class="alert-link">змініть адресу доставки</a>.
+        </div>
+    {% endif %}
+
+    <div class="row g-3 g-lg-4">
+        <div class="col-12 col-lg-8">
+            <div class="card shadow-sm border-0">
+                <div class="list-group list-group-flush">
+                    {% for line in summary.lines %}
+                        <div class="list-group-item p-3">
+                            <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+                                <div class="flex-grow-1 min-w-0">
+                                    <h3 class="h6 mb-1">{{ line.cart_item.menu_item.name }}</h3>
+                                    <div class="small text-muted">
+                                        Базова ціна: {{ line.base_price }} грн
+                                        {% if line.modifiers_price > 0 %}
+                                            + модифікатори {{ line.modifiers_price }} грн
+                                            = <strong>{{ line.unit_price }} грн / шт.</strong>
+                                        {% endif %}
+                                    </div>
+                                    {% if line.modifiers %}
+                                        <ul class="list-unstyled small text-muted mt-1 mb-0 ps-2 border-start">
+                                            {% for mod in line.modifiers %}
+                                                <li>
+                                                    {{ mod.group.name }}: {{ mod.name }}
+                                                    {% if mod.price_delta > 0 %}
+                                                        (+{{ mod.price_delta }} грн)
+                                                    {% endif %}
+                                                </li>
+                                            {% endfor %}
+                                        </ul>
+                                    {% endif %}
+                                    {% if line.issue %}
+                                        <div class="alert alert-danger small py-1 px-2 mt-2 mb-0" role="alert">
+                                            {{ line.issue }}
+                                        </div>
+                                    {% endif %}
+                                </div>
+                                <div class="text-end">
+                                    <div class="fw-semibold">{{ line.line_total }} грн</div>
+                                </div>
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+                                <div class="d-flex align-items-center gap-1">
+                                    <form method="post" action="{% url 'orders:cart_item_update' line.cart_item.pk %}" class="d-inline">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="quantity" value="{{ line.cart_item.quantity|add:'-1' }}">
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm" aria-label="Зменшити кількість">&minus;</button>
+                                    </form>
+                                    <span class="px-2 fw-semibold">{{ line.cart_item.quantity }}</span>
+                                    <form method="post" action="{% url 'orders:cart_item_update' line.cart_item.pk %}" class="d-inline">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="quantity" value="{{ line.cart_item.quantity|add:'1' }}">
+                                        <button
+                                            type="submit"
+                                            class="btn btn-outline-secondary btn-sm"
+                                            aria-label="Збільшити кількість"
+                                            {% if line.cart_item.quantity >= 50 %}disabled{% endif %}
+                                        >+</button>
+                                    </form>
+                                </div>
+
+                                <form method="post" action="{% url 'orders:cart_item_remove' line.cart_item.pk %}">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-link btn-sm text-danger text-decoration-none px-0">
+                                        Видалити
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-4">
+            <div class="card shadow-sm border-0">
+                <div class="card-body p-3 p-md-4">
+                    <h2 class="h6 mb-3">Підсумок кошика</h2>
+                    <div class="d-flex justify-content-between mb-2 small">
+                        <span class="text-muted">Кількість одиниць</span>
+                        <span>{{ summary.items_count }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-3">
+                        <span class="fw-medium">Товари</span>
+                        <span class="fw-bold fs-5">{{ summary.items_total }} грн</span>
+                    </div>
+                    {% if distance_km is not None %}
+                        <div class="d-flex justify-content-between mb-2 small">
+                            <span class="text-muted">Відстань до адреси</span>
+                            <span>{{ distance_km }} км</span>
+                        </div>
+                        {% if estimated_delivery_fee is not None %}
+                            <div class="d-flex justify-content-between align-items-start mb-3 small">
+                                <span class="text-muted">
+                                    Орієнтовна доставка
+                                    <span class="d-block" style="font-size: 0.78rem;">
+                                        мін. {{ delivery_base_fee }} грн + {{ delivery_fee_per_km }} грн/км
+                                    </span>
+                                </span>
+                                <span class="fw-semibold">{{ estimated_delivery_fee }} грн</span>
+                            </div>
+                        {% endif %}
+                    {% else %}
+                        <p class="small text-muted mb-3">
+                            Вартість доставки: мін. <strong>{{ delivery_base_fee }} грн</strong> + <strong>{{ delivery_fee_per_km }} грн/км</strong> відстані до вашої адреси (розраховується сервером при оформленні).
+                        </p>
+                    {% endif %}
+                    {% if is_guest_cart %}
+                        <div class="alert alert-light border small py-2 mb-3">
+                            Увійдіть або зареєструйтеся як клієнт — ваш кошик збережеться автоматично.
+                        </div>
+                        <a
+                            href="{% url 'accounts:login' %}?next={% url 'orders:checkout' %}"
+                            class="btn btn-primary w-100 btn-touch mb-2 {% if summary.has_issues or not venue_is_open or summary.min_order_shortfall > 0 or within_range == False %}disabled{% endif %}"
+                        >
+                            Увійти та оформити замовлення
+                        </a>
+                        <a href="{% url 'accounts:register' %}?role=client" class="btn btn-outline-primary w-100 btn-sm">
+                            Зареєструватися
+                        </a>
+                    {% else %}
+                        <a
+                            href="{% url 'orders:checkout' %}"
+                            class="btn btn-primary w-100 btn-touch {% if summary.has_issues or not venue_is_open or summary.min_order_shortfall > 0 or within_range == False %}disabled{% endif %}"
+                            {% if summary.has_issues or not venue_is_open or summary.min_order_shortfall > 0 or within_range == False %}aria-disabled="true" tabindex="-1"{% endif %}
+                        >
+                            Перейти до оформлення
+                        </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+{% else %}
+    <div class="card shadow-sm border-0">
+        <div class="card-body text-center py-5">
+            <h2 class="h5 mb-2">Ваш кошик порожній</h2>
+            <p class="text-muted small mb-3">
+                Оберіть заклад у каталозі та додайте бажані позиції.
+            </p>
+            <a href="{% url 'catalog:home' %}" class="btn btn-primary btn-touch">Перейти до каталогу</a>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}

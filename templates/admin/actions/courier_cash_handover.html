@@ -1,0 +1,52 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<div id="content-main">
+    <div class="module" style="padding: 16px; max-width: 720px;">
+        <h2 style="margin-top: 0;">{{ title }}</h2>
+        <p>
+            <strong>Кур'єр:</strong> {{ courier.user.full_name }} ({{ courier.user.email }})<br>
+            <strong>Готівка на руках:</strong> <strong>{{ cash_on_hand|floatformat:2 }} грн</strong><br>
+            <strong>Поточний баланс:</strong> <strong>{{ balance|floatformat:2 }} грн</strong>
+        </p>
+
+        {% if error_message %}
+            <p class="errornote">{{ error_message }}</p>
+        {% endif %}
+
+        <form method="post" action="">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="{{ action_name }}">
+            {% for obj_id in selected_ids %}
+                <input type="hidden" name="_selected_action" value="{{ obj_id }}">
+            {% endfor %}
+            <input type="hidden" name="apply" value="1">
+
+            <div class="form-row">
+                <label for="id_counted" class="required">Фізично передано готівки (грн):</label>
+                <input id="id_counted" type="text" name="counted" value="{{ counted_value }}" required placeholder="Наприклад, 500.00" class="vTextField">
+                <p class="help">Сума готівки, яку кур'єр фізично передав у касу (&ge; 0.00).</p>
+            </div>
+
+            <div class="form-row">
+                <label for="id_retained">Утримано винагороди / взаємозалік (грн):</label>
+                <input id="id_retained" type="text" name="retained" value="{{ retained_value }}" placeholder="0.00" class="vTextField">
+                <p class="help">
+                    Залиште <code>0.00</code> для звичайного приймання готівки без взаємозаліку.
+                    Загальна сума (передано + утримано) не може перевищувати готівку на руках ({{ cash_on_hand|floatformat:2 }} грн).
+                </p>
+            </div>
+
+            <div class="form-row">
+                <label for="id_memo">Коментар (необов'язково):</label>
+                <textarea id="id_memo" name="memo" rows="3" cols="50" maxlength="500" class="vLargeTextField">{{ memo_value }}</textarea>
+            </div>
+
+            <div class="submit-row">
+                <input type="submit" value="Зафіксувати приймання готівки" class="default">
+                <a href="{% url 'admin:accounts_courierprofile_changelist' %}" class="button cancel-link">Скасувати</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

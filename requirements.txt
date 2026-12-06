@@ -1,0 +1,7 @@
+Django>=5.2,<5.3
+psycopg[binary]>=3.2
+python-dotenv>=1.0
+Pillow>=11.0
+waitress>=3.0
+gunicorn>=23.0; sys_platform != "win32"
+tzdata>=2024.1

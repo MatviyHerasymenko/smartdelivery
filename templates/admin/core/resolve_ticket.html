@@ -1,0 +1,35 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<div style="max-width: 720px;">
+    <h1>{{ title }}</h1>
+    <div style="padding: 14px; border: 1px solid #d0d7de; border-radius: 6px; background: #f8fafc; margin-bottom: 16px;">
+        <p style="margin: 0 0 6px;"><strong>Автор:</strong> {{ ticket.author }} ({{ ticket.author_role }})</p>
+        <p style="margin: 0 0 6px;"><strong>Категорія:</strong> {{ ticket.get_category_display }}</p>
+        {% if ticket.order_id %}
+            <p style="margin: 0 0 6px;"><strong>Замовлення:</strong> <a href="{% url 'admin:orders_order_change' ticket.order_id %}">Замовлення #{{ ticket.order_id }}</a></p>
+        {% endif %}
+        {% if ticket.debt_id %}
+            <p style="margin: 0 0 6px;"><strong>Заборгованість:</strong> <a href="{% url 'admin:finance_clientdebt_change' ticket.debt_id %}">Борг #{{ ticket.debt_id }}</a></p>
+        {% endif %}
+        <p style="margin: 0 0 6px;"><strong>Тема:</strong> {{ ticket.subject }}</p>
+        <p style="margin: 0;"><strong>Опис:</strong> {{ ticket.message }}</p>
+    </div>
+
+    {% if error_message %}
+        <p class="errornote">{{ error_message }}</p>
+    {% endif %}
+
+    <form method="post">
+        {% csrf_token %}
+        <div style="margin-bottom: 14px;">
+            <label for="id_admin_reply" style="display: block; font-weight: 600; margin-bottom: 6px;">
+                Відповідь користувачу (обов'язково):
+            </label>
+            <textarea id="id_admin_reply" name="admin_reply" rows="5" required style="width: 100%; padding: 8px;">{{ reply_value }}</textarea>
+        </div>
+        <button type="submit" class="default" style="padding: 8px 16px;">Надіслати відповідь і закрити звернення</button>
+        <a href="{% url 'admin:core_supportticket_change' ticket.pk %}" class="button" style="margin-left: 8px;">Скасувати</a>
+    </form>
+</div>
+{% endblock %}

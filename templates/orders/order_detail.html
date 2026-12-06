@@ -1,0 +1,583 @@
+{% extends "base.html" %}
+{% load static tz %}
+
+{% block title %}Замовлення №{{ order.pk }} — SmartDelivery{% endblock %}
+
+{% block content %}
+<div
+    id="sdOrderTrackingRoot"
+    data-poll-url="{{ poll_url }}"
+    data-status="{{ order.status }}"
+    data-is-final="{% if is_final %}true{% else %}false{% endif %}"
+    data-server-now="{{ server_now_iso|default:'' }}"
+    data-confirm-deadline="{{ confirm_deadline_iso|default:'' }}"
+    data-search-deadline="{{ search_deadline_iso|default:'' }}"
+>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <a href="{% url 'orders:history' %}" class="btn btn-outline-secondary btn-sm d-print-none">
+            &larr; Мої замовлення
+        </a>
+        <div class="d-flex flex-wrap gap-2">
+            {% if is_final %}
+                <form method="post" action="{% url 'orders:reorder' order.pk %}" class="d-inline d-print-none">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-primary btn-sm btn-touch">
+                        Повторити замовлення
+                    </button>
+                </form>
+            {% endif %}
+            <button type="button" class="btn btn-outline-secondary btn-sm btn-touch d-print-none" onclick="window.print()">
+                Роздрукувати чек
+            </button>
+            <a href="{% url 'core:support_list' %}?category={% if order.status == 'delivered' %}delivery_quality{% else %}order_stuck{% endif %}&order_id={{ order.pk }}" class="btn btn-outline-danger btn-sm btn-touch d-print-none">
+                Підтримка / Проблема
+            </a>
+            <a href="{% url 'catalog:home' %}" class="btn btn-outline-primary btn-sm btn-touch d-print-none">
+                До каталогу
+            </a>
+        </div>
+    </div>
+
+    <div
+        id="sdOrderConnectionBanner"
+        class="alert alert-warning sd-connection-banner d-none"
+        role="status"
+    >
+        Втрачено з'єднання із сервером. Спроба автоматичного відновлення...
+    </div>
+
+    <div id="sdOrderActionAlert" class="alert d-none" role="alert"></div>
+
+    <div class="card sd-elevated mb-4">
+        <div class="card-body p-3 p-md-4">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+                <div>
+                    <h1 class="h4 mb-1">Замовлення №{{ order.pk }}</h1>
+                    <div class="small text-muted">
+                        Оформлено: {% timezone "Europe/Kyiv" %}{{ order.created_at|date:"d.m.Y H:i" }}{% endtimezone %} (Київ)
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <span
+                        id="sdOrderStatusBadge"
+                        class="badge fs-6 fw-semibold {% if order.status == 'delivered' %}bg-success{% elif order.status == 'cancelled' or order.status == 'delivery_failed' %}bg-danger{% else %}bg-dark{% endif %}"
+                    >{{ order.get_status_display }}</span>
+
+                    <span
+                        id="sdOrderReadyBadge"
+                        class="badge fs-6 fw-normal {% if not ready_label %}d-none{% elif order.ready_at %}text-bg-success{% else %}text-bg-warning{% endif %}"
+                    >{{ ready_label|default:"" }}</span>
+
+                    <span id="sdOrderPaymentBadge" class="badge text-bg-light border fs-6 fw-normal">
+                        {% if order.status == 'cancelled' and order.payment_method == 'cash' %}
+                            {{ order.get_payment_method_display }} — Скасовано (без оплати)
+                        {% else %}
+                            {{ order.get_payment_method_display }} — {{ order.get_payment_status_display }}
+                        {% endif %}
+                    </span>
+                </div>
+            </div>
+
+            <!-- Live countdown & preparation estimate bar (C5, G2) -->
+            <div
+                id="sdOrderTimingBar"
+                class="alert alert-light border py-2 px-3 small mb-3 {% if is_final %}d-none{% endif %}"
+                role="status"
+            >
+                <span id="sdOrderTimingText">
+                    {% if order.status == 'pending_partner' %}
+                        Очікуємо підтвердження закладу...
+                    {% elif order.status == 'processing' %}
+                        {% if estimated_ready_dt %}
+                            Орієнтовна готовність кухні: <strong>{% timezone "Europe/Kyiv" %}{{ estimated_ready_dt|date:"H:i" }}{% endtimezone %}</strong> (~{{ order.estimated_prep_minutes }} хв).
+                        {% endif %}
+                        Шукаємо кур'єра...
+                    {% elif order.status == 'courier_assigned' %}
+                        Кур'єр прямує до закладу.
+                        {% if estimated_ready_dt %}
+                            Орієнтовна готовність кухні: <strong>{% timezone "Europe/Kyiv" %}{{ estimated_ready_dt|date:"H:i" }}{% endtimezone %}</strong>.
+                        {% endif %}
+                    {% elif order.status == 'in_delivery' %}
+                        Кур'єр уже в дорозі до вас!
+                    {% endif %}
+                </span>
+                <span id="sdOrderCountdownBadge" class="badge text-bg-dark ms-2 d-none"></span>
+            </div>
+
+            <!-- SLA delay warning (C5) -->
+            <div
+                id="sdOrderSlaAlert"
+                class="alert alert-warning py-2 px-3 small mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2 {% if not sla_info.is_sla_overdue %}d-none{% endif %}"
+                role="alert"
+            >
+                <span id="sdOrderSlaText">{{ sla_info.sla_message }}</span>
+                <a href="{% url 'core:support_list' %}?category=order_stuck&order_id={{ order.pk }}" class="btn btn-warning btn-sm">
+                    Повідомити про затримку
+                </a>
+            </div>
+
+            <!-- 4-digit delivery confirmation PIN (visible ONLY to client during in_delivery, C2) -->
+            <div
+                id="sdOrderPinCard"
+                class="alert sd-pin-box mb-3 {% if not show_delivery_pin %}d-none{% endif %}"
+                role="status"
+            >
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <div class="fw-semibold">Код підтвердження отримання (PIN)</div>
+                        <div class="small opacity-75">
+                            Назвіть цей 4-значний код кур'єру <strong>лише після того</strong>, як отримаєте замовлення в руки.
+                        </div>
+                    </div>
+                    <div id="sdOrderPinValue" class="fs-3 fw-bold font-monospace sd-pin-digits">
+                        {% if show_delivery_pin %}{{ order.delivery_pin }}{% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Visual order progress scale (TZ Fig. 4.4) -->
+            <div class="mb-3" aria-label="Шкала статусів замовлення">
+                <ol id="sdOrderStepper" class="list-unstyled row row-cols-1 row-cols-sm-5 g-2 mb-0 small">
+                    {% for step_code, step_label in status_steps %}
+                        <li class="col" data-step-code="{{ step_code }}">
+                            <div class="p-2 rounded border h-100 d-flex align-items-center gap-2 {% if current_step_index >= forloop.counter0 and current_step_index >= 0 %}bg-dark text-white border-dark fw-semibold{% else %}bg-light text-muted{% endif %}">
+                                <span class="badge rounded-pill {% if current_step_index >= forloop.counter0 and current_step_index >= 0 %}bg-light text-dark{% else %}bg-secondary{% endif %}">
+                                    {{ forloop.counter }}
+                                </span>
+                                <span>{{ step_label }}</span>
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ol>
+            </div>
+
+            <!-- Final outcome & reason banner -->
+            <div
+                id="sdOrderOutcomeAlert"
+                class="alert {% if order.status == 'delivered' %}alert-success{% elif order.status == 'cancelled' or order.status == 'delivery_failed' %}alert-danger{% else %}d-none{% endif %} mb-3"
+                role="status"
+            >
+                <div class="fw-semibold" id="sdOrderOutcomeTitle">
+                    {% if order.status == 'delivered' %}
+                        Замовлення успішно доставлено!
+                    {% elif order.status == 'cancelled' %}
+                        Замовлення скасовано
+                    {% elif order.status == 'delivery_failed' %}
+                        Не вдалось доставити замовлення
+                    {% endif %}
+                </div>
+                <div id="sdOrderOutcomeReason" class="small mt-1 {% if not order.outcome_reason_code and not order.outcome_reason_text %}d-none{% endif %}">
+                    {% if order.outcome_reason_code %}
+                        <strong>Причина:</strong> {{ order.get_outcome_reason_code_display }}{% if order.outcome_reason_text and order.outcome_reason_text != order.get_outcome_reason_code_display %} — {{ order.outcome_reason_text }}{% endif %}
+                    {% elif order.outcome_reason_text %}
+                        {{ order.outcome_reason_text }}
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Client cancellation (available strictly before partner confirmation, T3) -->
+            <div id="sdClientCancelSection" class="mb-3 {% if not can_cancel %}d-none{% endif %}">
+                <div class="p-3 border border-danger-subtle bg-danger-subtle bg-opacity-25 rounded-3">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                        <div>
+                            <div class="fw-semibold">Потрібно скасувати замовлення?</div>
+                            <div class="small text-muted">
+                                Скасування доступне лише до підтвердження замовлення закладом.
+                            </div>
+                        </div>
+                    </div>
+                    <form
+                        id="sdClientCancelForm"
+                        method="post"
+                        action="{% url 'orders:cancel_by_client' order.pk %}"
+                        class="row g-2 align-items-end"
+                    >
+                        {% csrf_token %}
+                        <div class="col-12 col-md-8">
+                            <label for="id_client_cancel_reason" class="form-label small mb-1">
+                                Коментар до скасування (необов'язково)
+                            </label>
+                            <input
+                                type="text"
+                                id="id_client_cancel_reason"
+                                name="reason_text"
+                                maxlength="500"
+                                class="form-control form-control-sm"
+                                placeholder="Наприклад: змінилися плани"
+                            >
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <button
+                                type="submit"
+                                id="sdClientCancelBtn"
+                                class="btn btn-outline-danger btn-sm w-100 btn-touch"
+                            >
+                                Скасувати замовлення
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="row g-3 small">
+                <div class="col-12 col-md-4">
+                    <div class="p-3 bg-light rounded-3 border h-100">
+                        <div class="fw-semibold mb-1 text-uppercase text-muted" style="font-size: 0.72rem;">Заклад</div>
+                        <div class="fw-semibold">
+                            <a href="{% url 'catalog:venue_detail' order.venue.pk %}" class="text-decoration-none">
+                                {{ order.venue.name }}
+                            </a>
+                        </div>
+                        <div class="text-muted">{{ order.venue.address_text }}</div>
+                        {% if not is_final %}
+                            <div id="sdOrderVenuePhone" class="text-muted mt-1">Тел.: <a href="tel:{{ order.venue.phone }}">{{ order.venue.phone }}</a></div>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="col-12 col-md-4">
+                    <div class="p-3 bg-light rounded-3 border h-100">
+                        <div class="fw-semibold mb-1 text-uppercase text-muted" style="font-size: 0.72rem;">Доставка</div>
+                        <div class="fw-semibold">{{ order.delivery_address_text|default:"Точка на карті" }}</div>
+                        {% if order.formatted_delivery_details %}
+                            <div class="text-muted">{{ order.formatted_delivery_details }}</div>
+                        {% endif %}
+                        <div class="text-muted">Координати: {{ order.delivery_lat }}, {{ order.delivery_lng }}</div>
+                        <div class="text-muted">Контактний телефон: {{ order.contact_phone }}</div>
+                        {% if order.cash_change_from %}
+                            <div class="text-muted">Решта з: {{ order.cash_change_from }} грн</div>
+                        {% endif %}
+                        {% if order.customer_comment %}
+                            <div class="mt-2 pt-2 border-top">
+                                <strong>Для закладу:</strong> {{ order.customer_comment }}
+                            </div>
+                        {% endif %}
+                        {% if order.courier_comment %}
+                            <div class="mt-1">
+                                <strong>Для кур'єра:</strong> {{ order.courier_comment }}
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="col-12 col-md-4" id="sdOrderCourierCard">
+                    <div class="p-3 bg-light rounded-3 border h-100">
+                        <div class="fw-semibold mb-1 text-uppercase text-muted" style="font-size: 0.72rem;">Кур'єр</div>
+                        <div id="sdOrderCourierBody">
+                            {% if order.courier %}
+                                <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
+                                    <span class="fw-semibold">{{ order.courier.user.full_name }}</span>
+                                    {% if courier_rating_summary and courier_rating_summary.has_ratings %}
+                                        <span class="sd-rating-pill">
+                                            <span class="sd-star-icon" aria-hidden="true">&#9733;</span>
+                                            <span>{{ courier_rating_summary.display_average }}</span>
+                                            <span class="fw-normal opacity-75">({{ courier_rating_summary.count }})</span>
+                                        </span>
+                                    {% endif %}
+                                </div>
+                                <div class="text-muted">Транспорт: {{ order.courier.get_transport_type_display }}</div>
+                                {% if is_active_delivery and order.courier.user.phone %}
+                                    <div class="text-muted mt-1">Тел.: <a href="tel:{{ order.courier.user.phone }}">{{ order.courier.user.phone }}</a></div>
+                                {% elif is_final %}
+                                    <div class="text-muted fst-italic mt-1">Контакт кур'єра приховано після завершення замовлення.</div>
+                                {% endif %}
+                            {% else %}
+                                <div class="text-muted">Кур'єра ще не призначено.</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if order.status == 'delivered' %}
+        <!-- Star Ratings & Reviews for Venue and Courier -->
+        <section id="sdOrderReviewSection" class="card sd-elevated mb-4 d-print-none" aria-labelledby="orderReviewHeading">
+            <div class="card-body p-3 p-md-4">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div>
+                        <h2 id="orderReviewHeading" class="h5 mb-1">Оцініть заклад та доставку</h2>
+                        <p class="small text-muted mb-0">
+                            Ваша оцінка формує рейтинг закладу «{{ order.venue.name }}»{% if order.courier %} та кур'єра {{ order.courier.user.full_name }}{% endif %}.
+                        </p>
+                    </div>
+                    {% if venue_review and courier_review %}
+                        <span class="badge bg-success rounded-pill px-3 py-2">Усі відгуки залишено</span>
+                    {% endif %}
+                </div>
+
+                {% if not venue_review or order.courier and not courier_review %}
+                    <form method="post" action="{% url 'orders:submit_reviews' order.pk %}" id="sdOrderReviewForm">
+                        {% csrf_token %}
+                        <div class="row g-3">
+                            <!-- Venue rating column -->
+                            <div class="col-12 col-lg-6">
+                                <div class="p-3 rounded-3 border bg-light h-100">
+                                    <div class="fw-semibold mb-1">Заклад: {{ order.venue.name }}</div>
+                                    {% if venue_review %}
+                                        <div class="d-flex align-items-center gap-2 my-2">
+                                            <span class="sd-rating-pill">
+                                                <span class="sd-star-icon" aria-hidden="true">&#9733;</span>
+                                                <span>{{ venue_review.rating }} / 5</span>
+                                            </span>
+                                            <span class="small text-success fw-medium">Оцінено</span>
+                                        </div>
+                                        {% if venue_review.comment %}
+                                            <p class="small mb-0 text-body">{{ venue_review.comment }}</p>
+                                        {% endif %}
+                                    {% else %}
+                                        <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+                                            <div class="sd-star-picker" data-label-target="#sdVenueRatingLabel" role="radiogroup" aria-label="Оцінка закладу">
+                                                {% for star in "54321" %}
+                                                    <input
+                                                        type="radio"
+                                                        id="id_venue_star_{{ star }}"
+                                                        name="venue_rating"
+                                                        value="{{ star }}"
+                                                    >
+                                                    <label for="id_venue_star_{{ star }}" title="{{ star }} із 5">&#9733;</label>
+                                                {% endfor %}
+                                            </div>
+                                            <span id="sdVenueRatingLabel" class="small text-muted">Оберіть оцінку</span>
+                                        </div>
+                                        <label for="id_venue_comment" class="form-label small mb-1">
+                                            Відгук про страви та пакування (необов'язково)
+                                        </label>
+                                        <textarea
+                                            id="id_venue_comment"
+                                            name="venue_comment"
+                                            rows="2"
+                                            maxlength="1000"
+                                            class="form-control form-control-sm"
+                                            placeholder="Що сподобалось у замовленні?"
+                                        ></textarea>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            <!-- Courier rating column -->
+                            {% if order.courier %}
+                                <div class="col-12 col-lg-6">
+                                    <div class="p-3 rounded-3 border bg-light h-100">
+                                        <div class="fw-semibold mb-1">Кур'єр: {{ order.courier.user.full_name }}</div>
+                                        {% if courier_review %}
+                                            <div class="d-flex align-items-center gap-2 my-2">
+                                                <span class="sd-rating-pill">
+                                                    <span class="sd-star-icon" aria-hidden="true">&#9733;</span>
+                                                    <span>{{ courier_review.rating }} / 5</span>
+                                                </span>
+                                                <span class="small text-success fw-medium">Оцінено</span>
+                                            </div>
+                                            {% if courier_review.comment %}
+                                                <p class="small mb-0 text-body">{{ courier_review.comment }}</p>
+                                            {% endif %}
+                                        {% else %}
+                                            <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+                                                <div class="sd-star-picker" data-label-target="#sdCourierRatingLabel" role="radiogroup" aria-label="Оцінка кур'єра">
+                                                    {% for star in "54321" %}
+                                                        <input
+                                                            type="radio"
+                                                            id="id_courier_star_{{ star }}"
+                                                            name="courier_rating"
+                                                            value="{{ star }}"
+                                                        >
+                                                        <label for="id_courier_star_{{ star }}" title="{{ star }} із 5">&#9733;</label>
+                                                    {% endfor %}
+                                                </div>
+                                                <span id="sdCourierRatingLabel" class="small text-muted">Оберіть оцінку</span>
+                                            </div>
+                                            <label for="id_courier_comment" class="form-label small mb-1">
+                                                Відгук про доставку та ввічливість (необов'язково)
+                                            </label>
+                                            <textarea
+                                                id="id_courier_comment"
+                                                name="courier_comment"
+                                                rows="2"
+                                                maxlength="1000"
+                                                class="form-control form-control-sm"
+                                                placeholder="Як пройшла доставка?"
+                                            ></textarea>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        <div class="mt-3 d-flex justify-content-end">
+                            <button type="submit" class="btn btn-primary btn-touch px-4">
+                                Надіслати відгук
+                            </button>
+                        </div>
+                    </form>
+                {% else %}
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <div class="sd-review-card h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="fw-semibold small">Заклад: {{ order.venue.name }}</span>
+                                    <span class="sd-rating-pill">
+                                        <span class="sd-star-icon" aria-hidden="true">&#9733;</span>
+                                        <span>{{ venue_review.rating }} / 5</span>
+                                    </span>
+                                </div>
+                                <p class="small mb-0 {% if not venue_review.comment %}text-muted fst-italic{% endif %}">
+                                    {{ venue_review.comment|default:"Без текстового коментаря." }}
+                                </p>
+                            </div>
+                        </div>
+                        {% if courier_review %}
+                            <div class="col-12 col-md-6">
+                                <div class="sd-review-card h-100">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span class="fw-semibold small">Кур'єр: {{ order.courier.user.full_name }}</span>
+                                        <span class="sd-rating-pill">
+                                            <span class="sd-star-icon" aria-hidden="true">&#9733;</span>
+                                            <span>{{ courier_review.rating }} / 5</span>
+                                        </span>
+                                    </div>
+                                    <p class="small mb-0 {% if not courier_review.comment %}text-muted fst-italic{% endif %}">
+                                        {{ courier_review.comment|default:"Без текстового коментаря." }}
+                                    </p>
+                                </div>
+                            </div>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            </div>
+        </section>
+    {% endif %}
+
+    <div class="card">
+        <div class="card-body p-3 p-md-4">
+            <h2 class="h5 mb-3">Склад замовлення (зафіксовані ціни)</h2>
+
+            <div class="table-responsive">
+                <table class="table align-middle mb-3">
+                    <thead class="table-light small">
+                        <tr>
+                            <th scope="col">Позиція</th>
+                            <th scope="col" class="text-end">Ціна за шт.</th>
+                            <th scope="col" class="text-center">К-сть</th>
+                            <th scope="col" class="text-end">Сума</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in order.items.all %}
+                            <tr>
+                                <td>
+                                    <div class="fw-medium">{{ item.item_name }}</div>
+                                    {% if item.modifiers.all %}
+                                        <ul class="list-unstyled small text-muted mb-0 mt-1">
+                                            {% for mod in item.modifiers.all %}
+                                                <li>
+                                                    {{ mod.group_name }}: {{ mod.modifier_name }}
+                                                    {% if mod.price_delta > 0 %}
+                                                        (+{{ mod.price_delta }} грн)
+                                                    {% endif %}
+                                                </li>
+                                            {% endfor %}
+                                        </ul>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end text-nowrap sd-num">{{ item.unit_price }} грн</td>
+                                <td class="text-center sd-num">{{ item.quantity }}</td>
+                                <td class="text-end fw-semibold text-nowrap sd-num">{{ item.line_total }} грн</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="ms-auto" style="max-width: 340px;">
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="text-muted">Сума товарів</span>
+                    <span class="sd-num">{{ order.items_total }} грн</span>
+                </div>
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="text-muted">Відстань доставки</span>
+                    <span class="sd-num">{{ order.distance_km }} км</span>
+                </div>
+                <div class="d-flex justify-content-between small mb-2">
+                    <span class="text-muted">Вартість доставки</span>
+                    <span class="sd-num">{{ order.delivery_fee }} грн</span>
+                </div>
+                <div class="d-flex justify-content-between border-top pt-2">
+                    <span class="fw-semibold">Разом до сплати</span>
+                    <span class="fw-bold fs-5 sd-num">{{ order.total }} грн</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if order.status == 'delivered' %}
+        <!-- 1-click post-delivery quality confirmation (G3) -->
+        <div class="card mt-4 d-print-none">
+            <div class="card-body p-3 p-md-4">
+                <h2 class="h6 mb-2">Підтвердження якості доставки</h2>
+                {% if feedback %}
+                    <div class="alert {% if feedback.is_satisfied %}alert-success{% else %}alert-warning{% endif %} small py-2 mb-0">
+                        {% if feedback.is_satisfied %}
+                            Ви підтвердили, що із замовленням усе гаразд. Дякуємо!
+                        {% else %}
+                            Ви повідомили про проблему із замовленням.
+                            <a href="{% url 'core:support_list' %}?category=delivery_quality&order_id={{ order.pk }}" class="alert-link ms-1">
+                                Перейти до звернень підтримки
+                            </a>
+                        {% endif %}
+                    </div>
+                {% else %}
+                    <p class="small text-muted mb-3">
+                        Все приїхало цілим і в повній комплектації?
+                    </p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <form method="post" action="{% url 'orders:submit_feedback' order.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="verdict" value="ok">
+                            <button type="submit" class="btn btn-success btn-sm btn-touch">
+                                Все чудово, дякую!
+                            </button>
+                        </form>
+                        <form method="post" action="{% url 'orders:submit_feedback' order.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="verdict" value="issue">
+                            <button type="submit" class="btn btn-outline-danger btn-sm btn-touch">
+                                Є проблема із замовленням
+                            </button>
+                        </form>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    {% endif %}
+
+    {% if transitions %}
+        <!-- Order lifecycle transition timeline (B7) -->
+        <div class="card mt-4">
+            <div class="card-body p-3 p-md-4">
+                <h2 class="h6 mb-3">Хронологія статусів</h2>
+                <ul class="list-group list-group-flush small">
+                    {% for tr in transitions %}
+                        <li class="list-group-item px-0 d-flex justify-content-between align-items-start flex-wrap gap-2">
+                            <div>
+                                <span class="fw-medium">{{ tr.get_to_status_display }}</span>
+                                <span class="text-muted">({{ tr.get_actor_role_display }})</span>
+                                {% if tr.reason_text %}
+                                    <div class="text-muted">{{ tr.reason_text }}</div>
+                                {% endif %}
+                            </div>
+                            <span class="text-muted text-nowrap sd-num">
+                                {% timezone "Europe/Kyiv" %}{{ tr.created_at|date:"d.m.Y H:i" }}{% endtimezone %}
+                            </span>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/polling.js' %}"></script>
+<script src="{% static 'js/order_tracking.js' %}"></script>
+<script src="{% static 'js/star_rating.js' %}"></script>
+{% endblock %}

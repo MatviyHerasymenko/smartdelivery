@@ -1,0 +1,917 @@
+/* ==========================================================================
+   SmartDelivery — Modern Q-Commerce Design System
+   Mobile-first (360px+), built on Bootstrap 5.3 variables & utilities.
+   Aligned with TZ UX prototypes (Figs. 4.1–4.8): crisp slate ink, white
+   elevated cards, warm amber star ratings, emerald live states.
+   ========================================================================== */
+
+:root {
+    --sd-min-touch: 44px;
+    --sd-ink: #0f172a;
+    --sd-ink-2: #1e293b;
+    --sd-ink-soft: #334155;
+    --sd-muted: #64748b;
+    --sd-bg: #f6f7f9;
+    --sd-surface: #ffffff;
+    --sd-surface-subtle: #f1f5f9;
+    --sd-border: #e2e8f0;
+    --sd-border-strong: #cbd5e1;
+
+    --sd-primary: #111827;
+    --sd-primary-hover: #1f2937;
+    --sd-accent: #0f766e;
+    --sd-accent-soft: #f0fdfa;
+    --sd-star: #f59e0b;
+    --sd-star-soft: #fffbeb;
+    --sd-success: #059669;
+    --sd-success-soft: #ecfdf5;
+    --sd-warning: #d97706;
+    --sd-warning-soft: #fffbeb;
+    --sd-danger: #dc2626;
+    --sd-danger-soft: #fef2f2;
+
+    --sd-radius-sm: 0.5rem;
+    --sd-radius: 0.875rem;
+    --sd-radius-lg: 1.125rem;
+    --sd-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --sd-shadow-sm: 0 4px 14px -2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+    --sd-shadow-md: 0 14px 30px -8px rgba(15, 23, 42, 0.11), 0 4px 10px -4px rgba(15, 23, 42, 0.05);
+
+    /* Bootstrap 5 theme variable alignment */
+    --bs-font-sans-serif: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --bs-body-bg: var(--sd-bg);
+    --bs-body-color: var(--sd-ink);
+    --bs-secondary-color: var(--sd-muted);
+    --bs-border-color: var(--sd-border);
+    --bs-primary: #111827;
+    --bs-primary-rgb: 17, 24, 39;
+    --bs-link-color: #0f172a;
+    --bs-link-hover-color: #0f766e;
+    --bs-success: #059669;
+    --bs-success-rgb: 5, 150, 105;
+    --bs-danger: #dc2626;
+    --bs-danger-rgb: 220, 38, 38;
+    --bs-warning: #f59e0b;
+    --bs-warning-rgb: 245, 158, 11;
+    --bs-border-radius: 0.625rem;
+    --bs-border-radius-lg: 0.875rem;
+}
+
+body {
+    min-width: 320px;
+    overflow-x: hidden;
+    background-color: var(--sd-bg);
+    color: var(--sd-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, h4, h5, h6,
+.h1, .h2, .h3, .h4, .h5, .h6 {
+    color: var(--sd-ink);
+    letter-spacing: -0.015em;
+    font-weight: 700;
+}
+
+.sd-num,
+.fs-4,
+.fs-5,
+.badge {
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+    font-weight: 500;
+    border-radius: var(--sd-radius-sm);
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+
+.btn-primary {
+    --bs-btn-bg: var(--sd-primary);
+    --bs-btn-border-color: var(--sd-primary);
+    --bs-btn-hover-bg: var(--sd-primary-hover);
+    --bs-btn-hover-border-color: var(--sd-primary-hover);
+    --bs-btn-active-bg: #030712;
+    --bs-btn-active-border-color: #030712;
+    --bs-btn-disabled-bg: #94a3b8;
+    --bs-btn-disabled-border-color: #94a3b8;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+
+.btn-outline-primary {
+    --bs-btn-color: var(--sd-ink);
+    --bs-btn-border-color: var(--sd-border-strong);
+    --bs-btn-hover-bg: var(--sd-primary);
+    --bs-btn-hover-border-color: var(--sd-primary);
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-active-bg: var(--sd-primary);
+    --bs-btn-active-border-color: var(--sd-primary);
+    --bs-btn-active-color: #ffffff;
+    background-color: #ffffff;
+}
+
+.btn-success {
+    --bs-btn-bg: var(--sd-success);
+    --bs-btn-border-color: var(--sd-success);
+    --bs-btn-hover-bg: #047857;
+    --bs-btn-hover-border-color: #047857;
+}
+
+.btn-outline-secondary {
+    --bs-btn-color: var(--sd-ink-soft);
+    --bs-btn-border-color: var(--sd-border-strong);
+    --bs-btn-hover-bg: var(--sd-surface-subtle);
+    --bs-btn-hover-border-color: #94a3b8;
+    --bs-btn-hover-color: var(--sd-ink);
+    background-color: #ffffff;
+}
+
+.btn-group .btn {
+    border-radius: var(--sd-radius-sm) !important;
+}
+
+.btn-group {
+    gap: 0.35rem;
+}
+
+/* ---------- Cards & Surfaces ---------- */
+.card {
+    background-color: var(--sd-surface);
+    border: 1px solid var(--sd-border) !important;
+    border-radius: var(--sd-radius);
+    box-shadow: var(--sd-shadow-xs) !important;
+}
+
+.card.sd-elevated {
+    box-shadow: var(--sd-shadow-sm) !important;
+}
+
+.card-header {
+    border-bottom-color: var(--sd-border);
+    border-top-left-radius: var(--sd-radius) !important;
+    border-top-right-radius: var(--sd-radius) !important;
+}
+
+.modal-content {
+    border: 1px solid var(--sd-border);
+    border-radius: var(--sd-radius-lg);
+    box-shadow: var(--sd-shadow-md);
+}
+
+.modal-header {
+    border-bottom-color: var(--sd-border);
+}
+
+.modal-footer {
+    border-top-color: var(--sd-border);
+}
+
+/* ---------- Form Controls ---------- */
+.form-control,
+.form-select {
+    border-color: var(--sd-border-strong);
+    border-radius: var(--sd-radius-sm);
+    color: var(--sd-ink);
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--sd-ink);
+    box-shadow: 0 0 0 0.2rem rgba(15, 23, 42, 0.12);
+}
+
+.form-label {
+    font-weight: 500;
+    color: var(--sd-ink-soft);
+}
+
+/* ---------- Alerts & Badges ---------- */
+.alert {
+    border-radius: var(--sd-radius);
+}
+
+.badge {
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    border-radius: 0.45rem;
+}
+
+.badge.rounded-pill {
+    border-radius: 999px;
+}
+
+.sd-connection-banner {
+    font-size: 0.875rem;
+}
+
+/* ---------- Navbar (Light elevated header matching TZ Figs. 4.1, 4.3, 4.4) ---------- */
+.sd-navbar {
+    background-color: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--sd-border);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    z-index: 1030;
+}
+
+.sd-navbar .navbar-brand {
+    color: var(--sd-ink);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-size: 1.15rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+.sd-brand-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #0f172a 0%, #334155 100%);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.2);
+}
+
+.sd-navbar .nav-link {
+    color: var(--sd-ink-soft);
+    font-weight: 500;
+    font-size: 0.92rem;
+    padding: 0.45rem 0.75rem;
+    border-radius: var(--sd-radius-sm);
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.sd-navbar .nav-link:hover,
+.sd-navbar .nav-link:focus {
+    color: var(--sd-ink);
+    background-color: var(--sd-surface-subtle);
+}
+
+.sd-navbar .nav-link.active {
+    color: var(--sd-ink);
+    background-color: var(--sd-surface-subtle);
+    font-weight: 600;
+}
+
+.sd-user-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.25rem 0.65rem 0.25rem 0.35rem;
+    border-radius: 999px;
+    background-color: var(--sd-surface-subtle);
+    border: 1px solid var(--sd-border);
+    color: var(--sd-ink);
+    font-size: 0.84rem;
+    font-weight: 500;
+}
+
+.sd-user-avatar-mini {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background-color: var(--sd-primary);
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.sd-active-order-strip {
+    background: linear-gradient(90deg, #0f172a 0%, #1e293b 100%);
+    color: #f8fafc;
+    border: none;
+    border-radius: var(--sd-radius);
+    box-shadow: var(--sd-shadow-sm);
+}
+
+.sd-active-order-strip .btn-light {
+    color: var(--sd-ink);
+    font-weight: 600;
+}
+
+/* ---------- Footer (Structured 3-column layout matching TZ Fig. 4.1) ---------- */
+.sd-footer {
+    background-color: #ffffff;
+    border-top: 1px solid var(--sd-border);
+    color: var(--sd-muted);
+}
+
+.sd-footer-link {
+    color: var(--sd-muted);
+    text-decoration: none;
+    transition: color 0.15s ease;
+}
+
+.sd-footer-link:hover {
+    color: var(--sd-ink);
+}
+
+/* ---------- Catalog Hero & Category Chips (TZ Fig. 4.1) ---------- */
+.sd-hero {
+    background:
+        radial-gradient(circle at 88% 22%, rgba(15, 118, 110, 0.09), transparent 46%),
+        radial-gradient(circle at 12% 90%, rgba(245, 158, 11, 0.08), transparent 42%),
+        linear-gradient(135deg, #ffffff 0%, #f1f5f9 100%);
+    border: 1px solid var(--sd-border);
+    border-radius: var(--sd-radius-lg);
+    box-shadow: var(--sd-shadow-sm);
+}
+
+.sd-address-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    background-color: #ffffff;
+    border: 1px solid var(--sd-border-strong);
+    border-radius: 999px;
+    padding: 0.45rem 0.9rem;
+    font-size: 0.88rem;
+    color: var(--sd-ink);
+    box-shadow: var(--sd-shadow-xs);
+}
+
+.sd-category-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.55rem 1.05rem;
+    border-radius: 999px;
+    background-color: #ffffff;
+    border: 1px solid var(--sd-border);
+    color: var(--sd-ink-soft);
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-decoration: none;
+    box-shadow: var(--sd-shadow-xs);
+    transition: all 0.16s ease;
+}
+
+.sd-category-pill:hover {
+    border-color: var(--sd-ink);
+    color: var(--sd-ink);
+    transform: translateY(-1px);
+}
+
+.sd-category-pill.active {
+    background-color: var(--sd-primary);
+    border-color: var(--sd-primary);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+}
+
+.sd-category-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background-color: var(--sd-surface-subtle);
+    color: var(--sd-ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.sd-category-pill.active .sd-category-icon {
+    background-color: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+}
+
+/* ---------- Venue Cards (TZ Fig. 4.1) ---------- */
+.sd-venue-card {
+    overflow: hidden;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.sd-venue-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--sd-shadow-md) !important;
+    border-color: var(--sd-border-strong) !important;
+}
+
+.sd-venue-cover {
+    position: relative;
+    height: 148px;
+    background: linear-gradient(135deg, #e2e8f0 0%, #f1f5f9 55%, #e2e8f0 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-bottom: 1px solid var(--sd-border);
+}
+
+.sd-venue-cover--restaurants {
+    background: linear-gradient(135deg, #fef3c7 0%, #ffedd5 55%, #fde68a 100%);
+}
+
+.sd-venue-cover--shops {
+    background: linear-gradient(135deg, #dcfce7 0%, #d1fae5 55%, #ecfdf5 100%);
+}
+
+.sd-venue-cover--pharmacies {
+    background: linear-gradient(135deg, #e0f2fe 0%, #dbeafe 55%, #eff6ff 100%);
+}
+
+.sd-venue-cover-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.sd-venue-monogram {
+    width: 68px;
+    height: 68px;
+    border-radius: 18px;
+    background-color: rgba(255, 255, 255, 0.92);
+    color: var(--sd-ink);
+    font-size: 1.75rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: var(--sd-shadow-sm);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.sd-venue-status-float {
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+}
+
+.sd-venue-dist-float {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    background-color: rgba(15, 23, 42, 0.82);
+    color: #ffffff;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.25rem 0.55rem;
+    border-radius: 999px;
+    backdrop-filter: blur(4px);
+}
+
+/* ---------- Ratings & Star Picker ---------- */
+.sd-rating-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.22rem 0.55rem;
+    border-radius: 999px;
+    background-color: var(--sd-star-soft);
+    border: 1px solid #fde68a;
+    color: #92400e;
+    font-size: 0.8rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.sd-rating-pill--muted {
+    background-color: var(--sd-surface-subtle);
+    border-color: var(--sd-border);
+    color: var(--sd-muted);
+    font-weight: 600;
+}
+
+.sd-rating-pill--dark {
+    background-color: rgba(245, 158, 11, 0.16);
+    border-color: rgba(245, 158, 11, 0.35);
+    color: #fcd34d;
+}
+
+.sd-star-icon {
+    color: var(--sd-star);
+    line-height: 1;
+}
+
+.sd-star-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.1rem;
+    color: var(--sd-star);
+    font-size: 0.95rem;
+    line-height: 1;
+}
+
+.sd-star-empty {
+    color: #cbd5e1;
+}
+
+/* Interactive accessible star selector */
+.sd-star-picker {
+    display: inline-flex;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    gap: 0.2rem;
+}
+
+.sd-star-picker input[type="radio"] {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+}
+
+.sd-star-picker label {
+    cursor: pointer;
+    font-size: 1.85rem;
+    line-height: 1;
+    color: #cbd5e1;
+    padding: 0.15rem 0.2rem;
+    border-radius: 0.35rem;
+    transition: color 0.12s ease, transform 0.12s ease;
+    user-select: none;
+}
+
+.sd-star-picker label:hover,
+.sd-star-picker label:hover ~ label,
+.sd-star-picker input[type="radio"]:checked ~ label {
+    color: var(--sd-star);
+}
+
+.sd-star-picker label:hover {
+    transform: scale(1.12);
+}
+
+.sd-star-picker input[type="radio"]:focus-visible + label {
+    outline: 2px solid var(--sd-ink);
+    outline-offset: 2px;
+}
+
+.sd-rating-bar-track {
+    height: 8px;
+    background-color: var(--sd-surface-subtle);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.sd-rating-bar-fill {
+    height: 100%;
+    background-color: var(--sd-star);
+    border-radius: 999px;
+}
+
+.sd-rating-progress {
+    display: block;
+    width: 100%;
+    height: 8px;
+    appearance: none;
+    -webkit-appearance: none;
+    border: none;
+    border-radius: 999px;
+    background-color: var(--sd-surface-subtle);
+    overflow: hidden;
+}
+
+.sd-rating-progress::-webkit-progress-bar {
+    background-color: var(--sd-surface-subtle);
+    border-radius: 999px;
+}
+
+.sd-rating-progress::-webkit-progress-value {
+    background-color: var(--sd-star);
+    border-radius: 999px;
+}
+
+.sd-rating-progress::-moz-progress-bar {
+    background-color: var(--sd-star);
+    border-radius: 999px;
+}
+
+.sd-review-card {
+    background-color: #ffffff;
+    border: 1px solid var(--sd-border);
+    border-radius: var(--sd-radius);
+    padding: 1rem 1.1rem;
+}
+
+/* ---------- Venue Detail Header & Menu Items (TZ Fig. 4.3) ---------- */
+.sd-venue-banner {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 65%, #334155 100%);
+    color: #ffffff;
+    border-radius: var(--sd-radius-lg) var(--sd-radius-lg) 0 0;
+    padding: 1.35rem 1.5rem 2.75rem;
+}
+
+.sd-venue-header-card {
+    margin-top: -2rem;
+    position: relative;
+    z-index: 2;
+}
+
+.sd-section-nav {
+    position: sticky;
+    top: 4.5rem;
+}
+
+.sd-section-nav .nav-link {
+    color: var(--sd-ink-soft);
+    font-weight: 500;
+    border-radius: var(--sd-radius-sm);
+    padding: 0.45rem 0.75rem;
+    font-size: 0.9rem;
+}
+
+.sd-section-nav .nav-link:hover {
+    background-color: var(--sd-surface-subtle);
+    color: var(--sd-ink);
+}
+
+.sd-menu-card {
+    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.sd-menu-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--sd-shadow-sm) !important;
+    border-color: var(--sd-border-strong) !important;
+}
+
+/* ---------- Checkout Payment Cards & Order Stepper (TZ Fig. 4.4) ---------- */
+.sd-payment-option {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+    border: 1.5px solid var(--sd-border-strong);
+    border-radius: var(--sd-radius);
+    background-color: #ffffff;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sd-payment-option:has(input:checked) {
+    border-color: var(--sd-primary);
+    background-color: #f8fafc;
+    box-shadow: 0 0 0 1px var(--sd-primary);
+}
+
+.sd-pin-box {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    color: #ffffff;
+    border: none;
+    border-radius: var(--sd-radius);
+}
+
+.sd-pin-digits {
+    letter-spacing: 0.22em;
+    background-color: #ffffff;
+    color: var(--sd-ink);
+    border-radius: var(--sd-radius-sm);
+    padding: 0.35rem 0.95rem;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+
+/* ---------- Partner Incoming Order Highlight (TZ Fig. 4.5) ---------- */
+.sd-partner-incoming-card {
+    overflow: hidden;
+    border-color: #fbbf24 !important;
+    box-shadow: var(--sd-shadow-sm) !important;
+}
+
+.sd-partner-incoming-head {
+    background-color: #0f172a;
+    color: #ffffff;
+    padding: 0.65rem 1rem;
+}
+
+.sd-partner-incoming-head .text-muted {
+    color: #cbd5e1 !important;
+}
+
+.sd-kpi-card {
+    background-color: #ffffff;
+    border: 1px solid var(--sd-border);
+    border-radius: var(--sd-radius);
+    box-shadow: var(--sd-shadow-xs);
+}
+
+/* ---------- Courier Balance Card & Route Dots (TZ Figs. 4.7–4.8) ---------- */
+.sd-courier-balance-card {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    color: #f8fafc;
+    border: none !important;
+    border-radius: var(--sd-radius-lg);
+    box-shadow: var(--sd-shadow-md) !important;
+}
+
+.sd-courier-balance-card .sd-balance-muted {
+    color: #94a3b8;
+}
+
+.sd-route-stops {
+    position: relative;
+    padding-left: 1.35rem;
+}
+
+.sd-route-stops::before {
+    content: "";
+    position: absolute;
+    left: 0.34rem;
+    top: 0.55rem;
+    bottom: 0.65rem;
+    width: 2px;
+    background: linear-gradient(180deg, #0f172a 0%, #059669 100%);
+    border-radius: 2px;
+}
+
+.sd-route-stop {
+    position: relative;
+}
+
+.sd-route-stop::before {
+    content: "";
+    position: absolute;
+    left: -1.25rem;
+    top: 0.35rem;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background-color: #0f172a;
+    border: 2px solid #ffffff;
+    box-shadow: 0 0 0 1.5px #0f172a;
+}
+
+.sd-route-stop--drop::before {
+    background-color: #059669;
+    box-shadow: 0 0 0 1.5px #059669;
+}
+
+/* ---------- Auth Card (TZ Fig. 4.2) ---------- */
+.sd-auth-card {
+    border-radius: var(--sd-radius-lg);
+    box-shadow: var(--sd-shadow-md) !important;
+}
+
+.sd-auth-tabs .nav-link {
+    color: var(--sd-muted);
+    font-weight: 600;
+    border-radius: var(--sd-radius-sm);
+}
+
+.sd-auth-tabs .nav-link.active {
+    background-color: var(--sd-primary);
+    color: #ffffff;
+}
+
+/* ---------- Tables ---------- */
+.table > :not(caption) > * > * {
+    border-bottom-color: var(--sd-border);
+}
+
+.table-light {
+    --bs-table-bg: #f8fafc;
+    --bs-table-color: var(--sd-ink-soft);
+}
+
+/* ---------- Touch & Narrow Mobile Safeguards (360px+) ---------- */
+@media (max-width: 575.98px) {
+    .btn-touch {
+        min-height: var(--sd-min-touch);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .container {
+        padding-left: 0.85rem;
+        padding-right: 0.85rem;
+    }
+
+    .sd-venue-cover {
+        height: 128px;
+    }
+}
+
+@media print {
+    .sd-navbar,
+    .sd-footer,
+    .d-print-none {
+        display: none !important;
+    }
+
+    body {
+        background: #ffffff !important;
+    }
+}
+
+/* ---------- Modern Leaflet Map Picker, Search & Pin Markers ---------- */
+.sd-map-canvas,
+.sd-courier-map,
+.sd-active-map {
+    border-radius: var(--sd-radius) !important;
+    border-color: var(--sd-border-strong) !important;
+    box-shadow: var(--sd-shadow-xs);
+    overflow: hidden;
+}
+
+/* Soft modern map palette over OSM tiles without obscuring Ukrainian street labels */
+.sd-map-canvas .leaflet-tile-pane,
+.sd-courier-map .leaflet-tile-pane,
+.sd-active-map .leaflet-tile-pane {
+    filter: saturate(0.75) contrast(1.03) brightness(1.02);
+}
+
+.sd-map-canvas .leaflet-control-zoom,
+.sd-courier-map .leaflet-control-zoom,
+.sd-active-map .leaflet-control-zoom {
+    border: 1px solid var(--sd-border) !important;
+    border-radius: 10px !important;
+    overflow: hidden;
+    box-shadow: var(--sd-shadow-sm) !important;
+}
+
+.sd-map-canvas .leaflet-control-zoom a,
+.sd-courier-map .leaflet-control-zoom a,
+.sd-active-map .leaflet-control-zoom a {
+    color: var(--sd-ink) !important;
+    font-weight: 600;
+}
+
+.sd-geo-results {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 1050;
+    max-height: 240px;
+    overflow-y: auto;
+    border-radius: var(--sd-radius-sm);
+    border: 1px solid var(--sd-border-strong);
+    background-color: #ffffff;
+}
+
+.sd-leaflet-pin-wrap {
+    background: transparent;
+    border: none;
+}
+
+.sd-leaflet-pin {
+    filter: drop-shadow(0 4px 6px rgba(15, 23, 42, 0.35));
+    transition: transform 0.15s ease;
+}
+
+.sd-leaflet-pin:hover {
+    transform: translateY(-2px);
+}
+
+/* ---------- Courier Self-Position Marker ---------- */
+.sd-courier-self-icon {
+    background: transparent;
+    border: none;
+}
+
+.sd-courier-self-pin {
+    display: block;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background-color: #2563eb;
+    border: 3px solid #ffffff;
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.28), 0 2px 6px rgba(15, 23, 42, 0.35);
+    animation: sd-courier-pulse 2s infinite;
+}
+
+@keyframes sd-courier-pulse {
+    0% {
+        box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.45), 0 2px 6px rgba(15, 23, 42, 0.35);
+    }
+    70% {
+        box-shadow: 0 0 0 10px rgba(37, 99, 235, 0), 0 2px 6px rgba(15, 23, 42, 0.35);
+    }
+    100% {
+        box-shadow: 0 0 0 0 rgba(37, 99, 235, 0), 0 2px 6px rgba(15, 23, 42, 0.35);
+    }
+}
+
+/* ---------- Show/Hide Password Toggle ---------- */
+.sd-password-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    border-color: var(--sd-border-strong);
+    color: var(--sd-ink-muted);
+}
+
+.sd-password-toggle:hover,
+.sd-password-toggle:focus {
+    color: var(--sd-ink);
+    background-color: var(--sd-surface-subtle);
+    border-color: var(--sd-border-strong);
+}
+
+

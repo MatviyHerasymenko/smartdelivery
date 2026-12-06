@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% load tz %}
+
+{% block title %}Профіль кур'єра — SmartDelivery{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+                    <h1 class="h4 mb-0">Профіль кур'єра</h1>
+                    <span class="badge {% if profile.is_online %}bg-success{% else %}bg-secondary{% endif %} px-3 py-2">
+                        {% if profile.is_online %}Онлайн{% else %}Офлайн{% endif %}
+                    </span>
+                </div>
+
+                <div class="d-flex align-items-center gap-3 mb-4">
+                    {% if request.user.avatar %}
+                        <img
+                            src="{{ request.user.avatar.url }}"
+                            alt="Фото профілю"
+                            class="rounded-circle object-fit-cover border"
+                            width="72"
+                            height="72"
+                        >
+                    {% else %}
+                        <div
+                            class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center fw-semibold fs-4 border"
+                            style="width: 72px; height: 72px;"
+                        >
+                            {{ request.user.full_name|slice:":1"|upper }}
+                        </div>
+                    {% endif %}
+                    <div>
+                        <div class="d-flex align-items-center flex-wrap gap-2">
+                            <span class="fw-semibold">{{ request.user.full_name }}</span>
+                            {% if courier_rating_summary and courier_rating_summary.has_ratings %}
+                                <span class="sd-rating-pill">
+                                    <span class="sd-star-icon" aria-hidden="true">&#9733;</span>
+                                    <span>Рейтинг: {{ courier_rating_summary.display_average }}</span>
+                                    <span class="fw-normal opacity-75">({{ courier_rating_summary.count }})</span>
+                                </span>
+                            {% else %}
+                                <span class="sd-rating-pill sd-rating-pill--muted">Поки без оцінок</span>
+                            {% endif %}
+                        </div>
+                        <div class="text-muted small">{{ request.user.email }}</div>
+                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle mt-1">
+                            {{ profile.get_transport_type_display }}
+                        </span>
+                    </div>
+                </div>
+
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger" role="alert">
+                        {% for error in form.non_field_errors %}
+                            <div>{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <form method="post" action="{% url 'accounts:courier_profile' %}" enctype="multipart/form-data">
+                    {% csrf_token %}
+
+                    <div class="mb-3">
+                        <label for="{{ form.full_name.id_for_label }}" class="form-label">
+                            {{ form.full_name.label }} *
+                        </label>
+                        {{ form.full_name }}
+                        {% if form.full_name.errors %}
+                            <div class="invalid-feedback d-block">{{ form.full_name.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="{{ form.email.id_for_label }}" class="form-label">
+                            {{ form.email.label }} *
+                        </label>
+                        {{ form.email }}
+                        <div class="form-text">Використовується для входу в обліковий запис.</div>
+                        {% if form.email.errors %}
+                            <div class="invalid-feedback d-block">{{ form.email.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="{{ form.phone.id_for_label }}" class="form-label">
+                            {{ form.phone.label }} *
+                        </label>
+                        {{ form.phone }}
+                        <div class="form-text">{{ form.phone.help_text }}</div>
+                        {% if form.phone.errors %}
+                            <div class="invalid-feedback d-block">{{ form.phone.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="{{ form.transport_type.id_for_label }}" class="form-label">
+                            {{ form.transport_type.label }} *
+                        </label>
+                        {{ form.transport_type }}
+                        {% if form.transport_type.errors %}
+                            <div class="invalid-feedback d-block">{{ form.transport_type.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    {% if form.payout_details %}
+                        <div class="mb-3">
+                            <label for="{{ form.payout_details.id_for_label }}" class="form-label">
+                                {{ form.payout_details.label }}
+                            </label>
+                            {{ form.payout_details }}
+                            {% if form.payout_details.errors %}
+                                <div class="invalid-feedback d-block">{{ form.payout_details.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+
+                    <div class="mb-3">
+                        <label for="{{ form.avatar.id_for_label }}" class="form-label">
+                            {{ form.avatar.label }}
+                        </label>
+                        {{ form.avatar }}
+                        <div class="form-text">{{ form.avatar.help_text }}</div>
+                        {% if form.avatar.errors %}
+                            <div class="invalid-feedback d-block">{{ form.avatar.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    {% if request.user.avatar %}
+                        <div class="form-check mb-3">
+                            {{ form.remove_avatar }}
+                            <label class="form-check-label" for="{{ form.remove_avatar.id_for_label }}">
+                                {{ form.remove_avatar.label }}
+                            </label>
+                        </div>
+                    {% endif %}
+
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="submit" class="btn btn-primary btn-touch">Зберегти зміни</button>
+                        <a href="{% url 'accounts:password_change' %}" class="btn btn-outline-secondary btn-touch">
+                            Змінити пароль
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Courier Rating Breakdown & Recent Client Reviews -->
+        <div class="card sd-elevated mt-4">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <h2 class="h5 mb-0">Мій рейтинг та відгуки клієнтів</h2>
+                    {% if courier_rating_summary and courier_rating_summary.has_ratings %}
+                        <span class="sd-rating-pill">
+                            <span class="sd-star-icon" aria-hidden="true">&#9733;</span>
+                            <span>{{ courier_rating_summary.display_average }}</span>
+                            <span class="fw-normal opacity-75">({{ courier_rating_summary.count }} відг.)</span>
+                        </span>
+                    {% endif %}
+                </div>
+
+                {% if courier_rating_summary and courier_rating_summary.has_ratings %}
+                    <div class="row g-3 align-items-center pb-3 mb-3 border-bottom">
+                        <div class="col-12 col-sm-4 text-center">
+                            <div class="display-6 fw-bold sd-num">{{ courier_rating_summary.display_average }}</div>
+                            <div class="small text-muted">із 5.0 ({{ courier_rating_summary.count }} оцінок)</div>
+                        </div>
+                        <div class="col-12 col-sm-8">
+                            {% for row in courier_rating_summary.distribution_rows %}
+                                <div class="d-flex align-items-center gap-2 mb-1 small">
+                                    <span class="text-nowrap fw-medium" style="width: 34px;">{{ row.star }} &#9733;</span>
+                                    <progress
+                                        class="sd-rating-progress flex-grow-1"
+                                        value="{{ row.percent }}"
+                                        max="100"
+                                        aria-label="{{ row.star }} зірок: {{ row.count }}"
+                                    ></progress>
+                                    <span class="text-muted text-end sd-num" style="width: 28px;">{{ row.count }}</span>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-column gap-2">
+                        {% for rev in courier_reviews %}
+                            <div class="sd-review-card">
+                                <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                    <span class="small fw-semibold">
+                                        {{ rev.author_short_name }}
+                                        <span class="text-muted fw-normal">&middot; Замовлення №{{ rev.order_id }}</span>
+                                    </span>
+                                    <span class="sd-rating-pill">
+                                        <span class="sd-star-icon" aria-hidden="true">&#9733;</span>
+                                        <span>{{ rev.rating }}/5</span>
+                                    </span>
+                                </div>
+                                <div class="text-muted mb-1" style="font-size: 0.75rem;">
+                                    {% timezone "Europe/Kyiv" %}{{ rev.created_at|date:"d.m.Y H:i" }}{% endtimezone %}
+                                </div>
+                                <p class="small mb-0 {% if not rev.comment %}text-muted fst-italic{% endif %}">
+                                    {{ rev.comment|default:"Оцінка без текстового коментаря." }}
+                                </p>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="small text-muted mb-0">
+                        Поки що клієнти не залишали оцінок за ваші доставки.
+                    </p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,109 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">Головна</a>
+    &rsaquo; <a href="{% url 'admin:app_list' app_label='finance' %}">Фінанси</a>
+    &rsaquo; Зведені показники платформи
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+    <div class="module" style="padding: 16px; margin-bottom: 20px;">
+        <h2 style="margin-top: 0;">Фільтр періоду <code>[date_from, date_to]</code> (Europe/Kyiv)</h2>
+        <form method="get" action="" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 10px;">
+            <div>
+                <label for="id_date_from" style="display: block; font-weight: 600; margin-bottom: 4px;">Дата від (включно):</label>
+                <input id="id_date_from" type="date" name="date_from" value="{{ date_from_raw }}" class="vTextField">
+            </div>
+            <div>
+                <label for="id_date_to" style="display: block; font-weight: 600; margin-bottom: 4px;">Дата до (включно):</label>
+                <input id="id_date_to" type="date" name="date_to" value="{{ date_to_raw }}" class="vTextField">
+            </div>
+            <div class="sd-admin-btn-row">
+                <button type="submit" class="button default">Застосувати</button>
+                <a href="{% url 'admin:finance_platform_summary' %}" class="button">Увесь час</a>
+            </div>
+        </form>
+        <p class="help" style="margin-top: 10px;">
+            Швидкі періоди:
+            <a href="?date_from={{ presets.today_from }}&date_to={{ presets.today_to }}">Сьогодні</a> |
+            <a href="?date_from={{ presets.week_from }}&date_to={{ presets.week_to }}">Останні 7 днів</a> |
+            <a href="?date_from={{ presets.month_from }}&date_to={{ presets.month_to }}">Останні 30 днів</a> |
+            <a href="{% url 'admin:finance_platform_summary' %}">Увесь час</a>
+        </p>
+        {% if period_error %}
+            <p class="errornote" style="margin-top: 10px;">{{ period_error }}</p>
+        {% endif %}
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 20px;">
+        <div class="module" style="padding: 14px;">
+            <div style="font-size: 12px; opacity: 0.8;">Обсяг фіналізованих замовлень (за період)</div>
+            <div style="font-size: 22px; font-weight: 700; margin-top: 6px;">{{ summary.orders_volume|floatformat:2 }} грн</div>
+            <div style="font-size: 12px; margin-top: 4px;">Фінансових записів: {{ summary.settlements_count }}</div>
+        </div>
+        <div class="module" style="padding: 14px;">
+            <div style="font-size: 12px; opacity: 0.8;">Сума комісії платформи (за період)</div>
+            <div style="font-size: 22px; font-weight: 700; margin-top: 6px;">{{ summary.commission_total|floatformat:2 }} грн</div>
+            <div style="font-size: 12px; margin-top: 4px;">Чистий результат (C &minus; W): {{ summary.net_platform_result|floatformat:2 }} грн</div>
+        </div>
+        <div class="module" style="padding: 14px;">
+            <div style="font-size: 12px; opacity: 0.8;">Сума виплат учасникам (за період)</div>
+            <div style="font-size: 22px; font-weight: 700; margin-top: 6px;">{{ summary.payouts_total|floatformat:2 }} грн</div>
+            <div style="font-size: 12px; margin-top: 4px;">
+                Партнерам: {{ summary.partner_payouts_total|floatformat:2 }} грн |
+                Кур'єрам: {{ summary.courier_payouts_total|floatformat:2 }} грн
+            </div>
+        </div>
+        <div class="module" style="padding: 14px;">
+            <div style="font-size: 12px; opacity: 0.8;">Готівка на руках у кур'єрів (на поточний момент)</div>
+            <div style="font-size: 22px; font-weight: 700; margin-top: 6px;">{{ summary.cash_on_hand_total|floatformat:2 }} грн</div>
+            <div style="font-size: 12px; margin-top: 4px;">Поточна сума по всіх кур'єрах</div>
+        </div>
+        <div class="module" style="padding: 14px;">
+            <div style="font-size: 12px; opacity: 0.8;">Відкрита заборгованість клієнтів (на поточний момент)</div>
+            <div style="font-size: 22px; font-weight: 700; margin-top: 6px;">{{ summary.open_debt_total|floatformat:2 }} грн</div>
+            <div style="font-size: 12px; margin-top: 4px;">Відкритих записів: {{ summary.open_debt_count }}</div>
+        </div>
+        <div class="module" style="padding: 14px;">
+            <div style="font-size: 12px; opacity: 0.8;">Списана заборгованість (збитки за період)</div>
+            <div style="font-size: 22px; font-weight: 700; margin-top: 6px;">{{ summary.written_off_debt_total|floatformat:2 }} грн</div>
+            <div style="font-size: 12px; margin-top: 4px;">
+                Списано записів: {{ summary.written_off_debt_count }} |
+                Погашено за період: {{ summary.paid_debt_total|floatformat:2 }} грн ({{ summary.paid_debt_count }})
+            </div>
+        </div>
+    </div>
+
+    <div class="module">
+        <h2>Кількість замовлень за статусами (всього за період: {{ summary.orders_total }})</h2>
+        <table style="width: 100%;">
+            <thead>
+                <tr>
+                    <th>Статус</th>
+                    <th>Код</th>
+                    <th>Кількість замовлень</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in status_rows %}
+                    <tr>
+                        <td>{{ row.label }}</td>
+                        <td><code>{{ row.code }}</code></td>
+                        <td><strong>{{ row.count }}</strong></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="sd-admin-btn-row" style="margin-top: 16px;">
+        <a href="{% url 'admin:finance_ledgerentry_changelist' %}" class="button">Журнал проводок</a>
+        <a href="{% url 'admin:finance_ordersettlement_changelist' %}" class="button">Фінансові записи замовлень</a>
+        <a href="{% url 'admin:finance_clientdebt_changelist' %}" class="button">Заборгованості клієнтів</a>
+        <a href="{% url 'admin:orders_order_changelist' %}" class="button">Замовлення</a>
+    </div>
+</div>
+{% endblock %}

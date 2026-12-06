@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}Сторінку не знайдено (404) — SmartDelivery{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-5">
+    <div class="col-12 col-md-8 col-lg-6">
+        <div class="card shadow-sm border-0">
+            <div class="card-body text-center p-4 p-md-5">
+                <div class="display-4 fw-bold text-secondary mb-2">404</div>
+                <h1 class="h4 mb-3">Сторінку не знайдено</h1>
+                <p class="text-muted mb-4">
+                    Запитуваної сторінки не існує або її було переміщено.
+                </p>
+                <a href="/" class="btn btn-primary">На головну</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

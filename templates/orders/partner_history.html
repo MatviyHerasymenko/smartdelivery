@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% load tz %}
+
+{% block title %}Архів замовлень — {{ venue.name }} — SmartDelivery{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+        <h1 class="h4 mb-0">Архів замовлень: {{ venue.name }}</h1>
+        <div class="small text-muted">Усі замовлення закладу з пошуком, фільтром і деталями складу</div>
+    </div>
+    <a href="{% url 'orders:partner_dashboard' %}" class="btn btn-outline-primary btn-sm btn-touch">
+        &larr; Активні замовлення
+    </a>
+</div>
+
+<div class="card shadow-sm border-0 mb-3">
+    <div class="card-body p-3">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-12 col-md-5">
+                <label for="id_archive_q" class="form-label small mb-1">Пошук (№ замовлення, клієнт, адреса)</label>
+                <input
+                    type="search"
+                    id="id_archive_q"
+                    name="q"
+                    value="{{ search_q }}"
+                    class="form-control form-control-sm"
+                    placeholder="Наприклад: #42 або Олександр"
+                >
+            </div>
+            <div class="col-12 col-md-4">
+                <label for="id_archive_status" class="form-label small mb-1">Статус</label>
+                <select id="id_archive_status" name="status" class="form-select form-select-sm">
+                    <option value="">Усі статуси</option>
+                    {% for code, label in status_choices %}
+                        <option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Фільтрувати</button>
+                {% if search_q or status_filter %}
+                    <a href="{% url 'orders:partner_history' %}" class="btn btn-outline-secondary btn-sm">Скинути</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card shadow-sm border-0">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>№</th>
+                    <th>Дата (Київ)</th>
+                    <th>Клієнт</th>
+                    <th>Склад замовлення</th>
+                    <th>Статус</th>
+                    <th>Оплата</th>
+                    <th class="text-end">Товари</th>
+                    <th class="text-end">Разом</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for order in orders %}
+                    <tr>
+                        <td class="fw-semibold text-nowrap">
+                            №{{ order.pk }}
+                            <div class="text-muted font-monospace" style="font-size: 0.75rem;">{{ order.pickup_code }}</div>
+                        </td>
+                        <td class="text-nowrap">
+                            {% timezone "Europe/Kyiv" %}{{ order.created_at|date:"d.m.Y H:i" }}{% endtimezone %}
+                        </td>
+                        <td>
+                            {{ order.client.full_name }}
+                            {% if order.courier %}
+                                <div class="text-muted">Кур'єр: {{ order.courier.user.full_name }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <details>
+                                <summary style="cursor: pointer;">Позицій: {{ order.items.all|length }}</summary>
+                                <ul class="list-unstyled mt-1 mb-0 ps-2 border-start">
+                                    {% for item in order.items.all %}
+                                        <li>
+                                            <strong>{{ item.item_name }}</strong> &times; {{ item.quantity }} ({{ item.line_total }} грн)
+                                            {% if item.modifiers.all %}
+                                                <div class="text-muted">
+                                                    {% for mod in item.modifiers.all %}{{ mod.modifier_name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                                                </div>
+                                            {% endif %}
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            </details>
+                        </td>
+                        <td>
+                            <span class="badge {% if order.status == 'delivered' %}bg-success{% elif order.status == 'cancelled' or order.status == 'delivery_failed' %}bg-danger{% else %}bg-primary{% endif %}">
+                                {{ order.get_status_display }}
+                            </span>
+                            {% if order.outcome_reason_code %}
+                                <div class="text-muted mt-1">{{ order.get_outcome_reason_code_display }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if order.status == 'cancelled' and order.payment_method == 'cash' %}
+                                {{ order.get_payment_method_display }} (без оплати)
+                            {% else %}
+                                {{ order.get_payment_method_display }} ({{ order.get_payment_status_display }})
+                            {% endif %}
+                        </td>
+                        <td class="text-end text-nowrap">{{ order.items_total }} грн</td>
+                        <td class="text-end text-nowrap fw-semibold">{{ order.total }} грн</td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-4">
+                            За обраними параметрами замовлень не знайдено.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if page_obj and page_obj.paginator.num_pages > 1 %}
+    <nav aria-label="Сторінки архіву замовлень" class="mt-3">
+        <ul class="pagination justify-content-center mb-0">
+            {% if page_obj.has_previous %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if search_q %}&amp;q={{ search_q|urlencode }}{% endif %}{% if status_filter %}&amp;status={{ status_filter|urlencode }}{% endif %}">&larr; Назад</a>
+                </li>
+            {% endif %}
+            <li class="page-item disabled">
+                <span class="page-link">Сторінка {{ page_obj.number }} із {{ page_obj.paginator.num_pages }}</span>
+            </li>
+            {% if page_obj.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if search_q %}&amp;q={{ search_q|urlencode }}{% endif %}{% if status_filter %}&amp;status={{ status_filter|urlencode }}{% endif %}">Далі &rarr;</a>
+                </li>
+            {% endif %}
+        </ul>
+    </nav>
+{% endif %}
+{% endblock %}

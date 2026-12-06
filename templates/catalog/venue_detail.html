@@ -1,0 +1,441 @@
+{% extends "base.html" %}
+{% load static tz %}
+
+{% block title %}{{ venue.name }} — Меню — SmartDelivery{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <a href="{% url 'catalog:home' %}" class="btn btn-outline-secondary btn-sm">&larr; Повернутися до каталогу</a>
+    {% if not request.user.is_authenticated or request.user.role == 'client' %}
+        <a href="{% url 'orders:cart' %}" class="btn btn-primary btn-sm btn-touch">
+            Перейти до кошика
+            <span
+                id="venueCartCountBadge"
+                class="badge text-bg-light text-dark ms-1 {% if not nav_cart_items_count %}d-none{% endif %}"
+            >{{ nav_cart_items_count }}</span>
+        </a>
+    {% endif %}
+</div>
+
+<div id="sdCartFeedback" class="d-none mb-3" aria-live="polite"></div>
+
+<!-- Venue Hero Banner & Floating Info Card (TZ Fig. 4.3) -->
+<div class="mb-4">
+    <div class="sd-venue-banner">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="badge text-bg-light text-dark">{{ venue.category.name }}</span>
+            {% if is_open %}
+                <span class="badge bg-success rounded-pill">Відкрито</span>
+            {% elif is_paused %}
+                <span class="badge bg-warning text-dark rounded-pill">Прийом призупинено</span>
+            {% else %}
+                <span class="badge bg-secondary rounded-pill">Зачинено</span>
+            {% endif %}
+            {% if rating_summary.has_ratings %}
+                <a href="#venueReviewsSection" class="sd-rating-pill sd-rating-pill--dark text-decoration-none">
+                    <span class="sd-star-icon" aria-hidden="true">&#9733;</span>
+                    <span>{{ rating_summary.display_average }}</span>
+                    <span class="fw-normal opacity-75">({{ rating_summary.count }} відг.)</span>
+                </a>
+            {% else %}
+                <span class="sd-rating-pill sd-rating-pill--dark">Новий заклад</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card sd-elevated sd-venue-header-card mx-2 mx-md-3">
+        <div class="card-body p-3 p-md-4">
+            <div class="d-flex flex-column flex-md-row align-items-start gap-3">
+                {% if venue.logo %}
+                    <img
+                        src="{{ venue.logo.url }}"
+                        alt="{{ venue.name }}"
+                        class="rounded-3 object-fit-cover border flex-shrink-0"
+                        width="80"
+                        height="80"
+                    >
+                {% else %}
+                    <div
+                        class="rounded-3 bg-dark text-white d-flex align-items-center justify-content-center fw-bold fs-3 flex-shrink-0"
+                        style="width: 80px; height: 80px;"
+                    >
+                        {{ venue.name|slice:":1"|upper }}
+                    </div>
+                {% endif %}
+
+                <div class="flex-grow-1 min-w-0">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-1">
+                        <h1 class="h4 mb-0">{{ venue.name }}</h1>
+                        <a href="#venueReviewsSection" class="btn btn-outline-secondary btn-sm">
+                            &#9733; Відгуки ({{ rating_summary.count }})
+                        </a>
+                    </div>
+
+                    {% if venue.description %}
+                        <p class="text-muted mb-2 small">{{ venue.description }}</p>
+                    {% endif %}
+
+                    <div class="d-flex flex-wrap gap-3 small text-muted">
+                        <span><strong>Сьогодні:</strong> {{ today_schedule }}</span>
+                        <span><strong>Адреса:</strong> {{ venue.address_text }}</span>
+                        <span><strong>Телефон:</strong> {{ venue.phone }}</span>
+                        <span><strong>Приготування:</strong> ~{{ venue.default_prep_minutes }} хв</span>
+                        {% if effective_min_order_amount > 0 %}
+                            <span><strong>Мін. замовлення:</strong> {{ effective_min_order_amount }} грн</span>
+                        {% endif %}
+                        {% if distance_km is not None %}
+                            <span>
+                                <strong>Відстань:</strong> {{ distance_km }} км
+                                {% if within_range == False %}
+                                    <span class="badge bg-warning text-dark">Поза зоною доставки (&gt; {{ max_delivery_distance_km }} км)</span>
+                                {% elif estimated_delivery_fee is not None %}
+                                    &middot; <strong>Орієнтовна доставка:</strong> {{ estimated_delivery_fee }} грн
+                                {% endif %}
+                            </span>
+                        {% endif %}
+                    </div>
+
+                    <div class="mt-3">
+                        <button
+                            class="btn btn-outline-secondary btn-sm"
+                            type="button"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#weeklyScheduleCollapse"
+                            aria-expanded="false"
+                        >
+                            Повний графік роботи
+                        </button>
+                        <div class="collapse mt-2" id="weeklyScheduleCollapse">
+                            <div class="table-responsive" style="max-width: 360px;">
+                                <table class="table table-sm table-bordered mb-0 small">
+                                    <tbody>
+                                        {% for row in weekly_schedule %}
+                                            <tr>
+                                                <th scope="row" class="fw-normal">{{ row.day_label }}</th>
+                                                <td>{{ row.schedule_text }}</td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if is_paused %}
+    <div class="alert alert-warning" role="alert">
+        Заклад тимчасово призупинив прийом нових замовлень. Ви можете переглянути асортимент, але оформлення тимчасово недоступне — спробуйте пізніше.
+    </div>
+{% elif not is_open %}
+    <div class="alert alert-warning" role="alert">
+        Заклад зараз зачинено за графіком роботи. Оформлення замовлень доступне лише у робочий час.
+    </div>
+{% endif %}
+
+{% if within_range == False %}
+    <div class="alert alert-warning" role="alert">
+        Ваша збережена адреса знаходиться на відстані <strong>{{ distance_km }} км</strong>, що перевищує максимальний радіус доставки (<strong>{{ max_delivery_distance_km }} км</strong>).
+        Ви можете переглянути асортимент, або <a href="{% url 'catalog:home' %}" class="alert-link">змінити адресу доставки</a>.
+    </div>
+{% endif %}
+
+<!-- Menu Layout with Sticky Sidebar Navigation on Desktop (TZ Fig. 4.3) -->
+{% if menu_sections %}
+    <div class="row g-4">
+        {% if menu_sections|length > 1 %}
+            <aside class="col-12 col-lg-3 d-none d-lg-block">
+                <div class="card sd-section-nav">
+                    <div class="card-body p-3">
+                        <div class="small fw-semibold text-muted text-uppercase mb-2">Розділи меню</div>
+                        <nav class="nav flex-column gap-1" aria-label="Розділи меню">
+                            {% for section in menu_sections %}
+                                <a class="nav-link" href="#section-{{ section.pk }}">{{ section.name }}</a>
+                            {% endfor %}
+                            <hr class="my-2">
+                            <a class="nav-link" href="#venueReviewsSection">&#9733; Відгуки ({{ rating_summary.count }})</a>
+                        </nav>
+                    </div>
+                </div>
+            </aside>
+        {% endif %}
+
+        <div class="col-12 {% if menu_sections|length > 1 %}col-lg-9{% endif %}">
+            {% for section in menu_sections %}
+                <section id="section-{{ section.pk }}" class="mb-4">
+                    <h2 class="h5 pb-2 mb-3 border-bottom">{{ section.name }}</h2>
+                    {% if section.items.all %}
+                        <div class="row g-3">
+                            {% for item in section.items.all %}
+                                <div class="col-12 col-md-6">
+                                    <div class="card h-100 sd-menu-card {% if not item.is_available %}opacity-75{% endif %}">
+                                        <div class="card-body d-flex flex-column p-3">
+                                            <div class="d-flex gap-3">
+                                                {% if item.photo %}
+                                                    <img
+                                                        src="{{ item.photo.url }}"
+                                                        alt="{{ item.name }}"
+                                                        class="rounded-3 object-fit-cover border flex-shrink-0"
+                                                        width="88"
+                                                        height="88"
+                                                    >
+                                                {% endif %}
+                                                <div class="flex-grow-1 min-w-0">
+                                                    <div class="d-flex justify-content-between align-items-start gap-2">
+                                                        <h3 class="h6 mb-1">{{ item.name }}</h3>
+                                                        <span class="fw-bold text-nowrap sd-num">{{ item.price }} грн</span>
+                                                    </div>
+                                                    {% if not item.is_available %}
+                                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle mb-2">
+                                                            Немає в наявності (стоп-лист)
+                                                        </span>
+                                                    {% elif not item.is_orderable %}
+                                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mb-2">
+                                                            Тимчасово недоступно (немає обов'язкових опцій)
+                                                        </span>
+                                                    {% endif %}
+                                                    {% if item.description %}
+                                                        <p class="small text-muted mb-2">{{ item.description }}</p>
+                                                    {% endif %}
+                                                </div>
+                                            </div>
+
+                                            {% if item.modifier_groups.all %}
+                                                <div class="mt-2 pt-2 border-top small">
+                                                    {% for group in item.modifier_groups.all %}
+                                                        <div class="mb-2">
+                                                            <div class="fw-medium">
+                                                                {{ group.name }}
+                                                                <span class="text-muted fw-normal">
+                                                                    ({{ group.get_selection_type_display }}{% if group.is_required %}, обов'язково{% endif %})
+                                                                </span>
+                                                            </div>
+                                                            <ul class="list-unstyled mb-0 ps-2">
+                                                                {% for mod in group.modifiers.all %}
+                                                                    <li class="{% if not mod.is_available %}text-decoration-line-through text-muted{% endif %}">
+                                                                        {{ mod.name }}
+                                                                        {% if mod.price_delta > 0 %}
+                                                                            <span class="text-muted">(+{{ mod.price_delta }} грн)</span>
+                                                                        {% endif %}
+                                                                        {% if not mod.is_available %}
+                                                                            <span class="badge bg-secondary ms-1">стоп-лист</span>
+                                                                        {% endif %}
+                                                                    </li>
+                                                                {% empty %}
+                                                                    <li class="text-muted">Немає доступних варіантів</li>
+                                                                {% endfor %}
+                                                            </ul>
+                                                        </div>
+                                                    {% endfor %}
+                                                </div>
+                                            {% endif %}
+
+                                            <div class="mt-auto pt-3">
+                                                {% if not item.is_orderable %}
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm w-100 btn-touch" disabled>
+                                                        {% if not item.is_available %}Немає в наявності{% else %}Тимчасово недоступно{% endif %}
+                                                    </button>
+                                                {% elif not request.user.is_authenticated or request.user.role == 'client' %}
+                                                    <button
+                                                        type="button"
+                                                        class="btn btn-primary btn-sm w-100 btn-touch js-add-to-cart"
+                                                        data-item-id="{{ item.pk }}"
+                                                        data-has-modifiers="{% if item.modifier_groups.all %}1{% else %}0{% endif %}"
+                                                        data-cart-add-url="{% url 'orders:cart_add' %}"
+                                                    >
+                                                        {% if item.modifier_groups.all %}
+                                                            Обрати опції та додати
+                                                        {% else %}
+                                                            + Додати до кошика
+                                                        {% endif %}
+                                                    </button>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <p class="text-muted small">У цьому розділі поки немає позицій.</p>
+                    {% endif %}
+                </section>
+            {% endfor %}
+        </div>
+    </div>
+{% else %}
+    <div class="card mb-4">
+        <div class="card-body text-center py-5 text-muted">
+            Меню закладу ще наповнюється.
+        </div>
+    </div>
+{% endif %}
+
+<!-- Customer Ratings & Reviews Section -->
+<section id="venueReviewsSection" class="mt-4 pt-2" aria-labelledby="venueReviewsHeading">
+    <div class="card sd-elevated">
+        <div class="card-body p-3 p-md-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <h2 id="venueReviewsHeading" class="h5 mb-0">Відгуки та рейтинг закладу</h2>
+                <span class="small text-muted">Оцінки залишають лише клієнти після доставки замовлення</span>
+            </div>
+
+            {% if rating_summary.has_ratings %}
+                <div class="row g-4 align-items-center pb-4 mb-4 border-bottom">
+                    <div class="col-12 col-sm-4 col-md-3 text-center">
+                        <div class="display-5 fw-bold sd-num">{{ rating_summary.display_average }}</div>
+                        <div class="sd-star-row justify-content-center my-1" aria-label="Середній рейтинг {{ rating_summary.display_average }} із 5">
+                            <span>&#9733;</span><span>&#9733;</span><span>&#9733;</span><span>&#9733;</span><span>&#9733;</span>
+                        </div>
+                        <div class="small text-muted">На основі {{ rating_summary.count }} відгуків</div>
+                    </div>
+                    <div class="col-12 col-sm-8 col-md-9">
+                        {% for row in rating_summary.distribution_rows %}
+                            <div class="d-flex align-items-center gap-2 mb-1 small">
+                                <span class="text-nowrap fw-medium" style="width: 34px;">{{ row.star }} &#9733;</span>
+                                <progress
+                                    class="sd-rating-progress flex-grow-1"
+                                    value="{{ row.percent }}"
+                                    max="100"
+                                    aria-label="{{ row.star }} зірок: {{ row.count }}"
+                                ></progress>
+                                <span class="text-muted text-end sd-num" style="width: 32px;">{{ row.count }}</span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="row g-3">
+                    {% for review in venue_reviews %}
+                        <div class="col-12 col-md-6">
+                            <article class="sd-review-card h-100">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="sd-user-avatar-mini" aria-hidden="true">
+                                            {{ review.author_short_name|slice:":1"|upper }}
+                                        </span>
+                                        <div>
+                                            <div class="fw-semibold small">{{ review.author_short_name }}</div>
+                                            <div class="text-muted" style="font-size: 0.76rem;">
+                                                {% timezone "Europe/Kyiv" %}{{ review.created_at|date:"d.m.Y H:i" }}{% endtimezone %}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <span class="sd-rating-pill">
+                                        <span class="sd-star-icon" aria-hidden="true">&#9733;</span>
+                                        <span>{{ review.rating }}.0</span>
+                                    </span>
+                                </div>
+                                {% if review.comment %}
+                                    <p class="small mb-0 text-body">{{ review.comment }}</p>
+                                {% else %}
+                                    <p class="small mb-0 text-muted fst-italic">Оцінка без текстового коментаря.</p>
+                                {% endif %}
+                            </article>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="text-center py-4 text-muted small">
+                    <div class="fs-4 mb-1">&#9734;</div>
+                    <div class="fw-semibold text-body mb-1">Поки що немає відгуків</div>
+                    <div>Станьте першим, хто оцінить «{{ venue.name }}» після доставки замовлення!</div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+{% if not request.user.is_authenticated or request.user.role == 'client' %}
+    {{ menu_items_data|json_script:"sdMenuItemsData" }}
+
+    <!-- Modifier selection modal -->
+    <div
+        class="modal fade"
+        id="sdModifierModal"
+        tabindex="-1"
+        aria-labelledby="sdModifierModalLabel"
+        aria-hidden="true"
+        data-cart-add-url="{% url 'orders:cart_add' %}"
+    >
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="sdModifierModalLabel">Налаштування позиції</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити"></button>
+                </div>
+                <form id="sdModifierForm">
+                    <div class="modal-body">
+                        <p id="sdModifierItemDesc" class="small text-muted mb-3 d-none"></p>
+                        <div id="sdModifierModalAlert" class="alert alert-danger small py-2 d-none" role="alert"></div>
+                        <div id="sdModifierGroupsContainer"></div>
+
+                        <div class="border-top pt-3 mt-3 d-flex justify-content-between align-items-center gap-2">
+                            <label for="sdModifierQty" class="form-label mb-0 fw-medium">Кількість</label>
+                            <div class="input-group" style="width: 140px;">
+                                <button type="button" class="btn btn-outline-secondary" id="sdQtyMinus" aria-label="Зменшити кількість">&minus;</button>
+                                <input
+                                    type="number"
+                                    id="sdModifierQty"
+                                    class="form-control text-center"
+                                    value="1"
+                                    min="1"
+                                    max="50"
+                                    required
+                                >
+                                <button type="button" class="btn btn-outline-secondary" id="sdQtyPlus" aria-label="Збільшити кількість">+</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div class="small">
+                            Попередня сума:
+                            <strong id="sdModifierTotalPreview" class="fs-6 sd-num">0.00 грн</strong>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Скасувати</button>
+                            <button type="submit" class="btn btn-primary" id="sdModifierSubmitBtn">Додати до кошика</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Venue conflict confirmation modal -->
+    <div
+        class="modal fade"
+        id="sdVenueConflictModal"
+        tabindex="-1"
+        aria-labelledby="sdVenueConflictModalLabel"
+        aria-hidden="true"
+    >
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="sdVenueConflictModalLabel">У кошику позиції іншого закладу</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити"></button>
+                </div>
+                <div class="modal-body">
+                    <p id="sdVenueConflictMessage" class="mb-0">
+                        У кошику вже є позиції з іншого закладу. Очистити кошик і додати цю позицію?
+                    </p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Залишити поточний кошик</button>
+                    <button type="button" class="btn btn-danger" id="sdConfirmReplaceVenueBtn">Очистити та додати</button>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if not request.user.is_authenticated or request.user.role == 'client' %}
+    <script src="{% static 'js/cart_and_modifiers.js' %}"></script>
+{% endif %}
+{% endblock %}

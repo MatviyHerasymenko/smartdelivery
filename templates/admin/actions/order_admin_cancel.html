@@ -1,0 +1,44 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<div id="content-main">
+    <div class="module" style="padding: 16px; max-width: 760px;">
+        <h2 style="margin-top: 0;">{{ title }}</h2>
+        <p>Обрані замовлення для примусового скасування адміністратором (переходи T5 / T9 / T12 / T15):</p>
+        <ul>
+            {% for order in orders %}
+                <li>
+                    <strong>Замовлення №{{ order.pk }}</strong> — {{ order.venue.name }} |
+                    Статус: <em>{{ order.get_status_display }}</em> |
+                    Оплата: {{ order.get_payment_method_display }} ({{ order.get_payment_status_display }}) |
+                    Сума: {{ order.total|floatformat:2 }} грн
+                </li>
+            {% endfor %}
+        </ul>
+
+        {% if error_message %}
+            <p class="errornote">{{ error_message }}</p>
+        {% endif %}
+
+        <form method="post" action="">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="{{ action_name }}">
+            {% for obj_id in selected_ids %}
+                <input type="hidden" name="_selected_action" value="{{ obj_id }}">
+            {% endfor %}
+            <input type="hidden" name="apply" value="1">
+
+            <div class="form-row">
+                <label for="id_reason_text" class="required">Причина примусового скасування (обов'язково):</label>
+                <textarea id="id_reason_text" name="reason_text" rows="3" cols="60" maxlength="500" required class="vLargeTextField">{{ reason_value }}</textarea>
+                <p class="help">Для карткових замовлень статус оплати буде змінено на «Повернено»; фінансові записи не створюються.</p>
+            </div>
+
+            <div class="submit-row">
+                <input type="submit" value="Примусово скасувати" class="default">
+                <a href="{% url 'admin:orders_order_changelist' %}" class="button cancel-link">Скасувати</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

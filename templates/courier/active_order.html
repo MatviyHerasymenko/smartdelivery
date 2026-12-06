@@ -1,0 +1,529 @@
+{% extends "base.html" %}
+{% load static tz %}
+
+{% block title %}Активне замовлення кур'єра — SmartDelivery{% endblock %}
+
+{% block extra_css %}
+<link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+>
+<style>
+    .sd-active-map {
+        height: 240px;
+        width: 100%;
+        border-radius: 0.375rem;
+        background-color: #e9ecef;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div
+    id="sdCourierActiveRoot"
+    data-poll-url="{{ poll_url }}"
+    data-queue-url="{% url 'courier:queue' %}"
+>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h1 class="h4 mb-0">Активне замовлення</h1>
+            <div class="text-muted small">
+                Автоматичне оновлення кожні 4 с
+                <span id="sdActivePollTime" class="ms-1"></span>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'finance:courier_summary' %}" class="btn btn-outline-secondary btn-sm btn-touch">
+                Фінанси кур'єра
+            </a>
+            <a href="{% url 'courier:queue' %}" class="btn btn-outline-primary btn-sm btn-touch">
+                До черги замовлень
+            </a>
+        </div>
+    </div>
+
+    <!-- Courier dark gradient balance, cash-on-hand, rating & today's delivery stats (TZ Fig. 4.8) -->
+    <div class="card sd-courier-balance-card mb-3">
+        <div class="card-body p-3 p-md-4">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
+                <div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                        <span class="small fw-semibold">{{ request.user.full_name }}</span>
+                        {% if courier_rating_summary and courier_rating_summary.has_ratings %}
+                            <span class="sd-rating-pill sd-rating-pill--dark">
+                                <span class="sd-star-icon" aria-hidden="true">&#9733;</span>
+                                <span>Рейтинг: {{ courier_rating_summary.display_average }}</span>
+                                <span class="fw-normal opacity-75">({{ courier_rating_summary.count }})</span>
+                            </span>
+                        {% else %}
+                            <span class="sd-rating-pill sd-rating-pill--dark">Новий кур'єр</span>
+                        {% endif %}
+                    </div>
+                    <div class="small sd-balance-muted">Баланс:</div>
+                    <div class="fs-3 fw-bold sd-num {% if courier_balance < 0 %}text-warning{% else %}text-white{% endif %}">
+                        {{ courier_balance }} грн
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap gap-3 align-items-center small">
+                    <div class="px-3 py-2 rounded-3" style="background: rgba(255,255,255,0.08);">
+                        <div class="sd-balance-muted">Готівка на руках:</div>
+                        <div class="fw-bold sd-num {% if cash_limit_reached %}text-warning{% else %}text-white{% endif %}">
+                            {{ cash_on_hand }} / {{ courier_cash_limit }} грн
+                        </div>
+                        {% if cash_limit_reached %}
+                            <span class="badge text-bg-danger mt-1">Ліміт досягнуто</span>
+                        {% endif %}
+                    </div>
+                    <div class="px-3 py-2 rounded-3" style="background: rgba(255,255,255,0.08);">
+                        <div class="sd-balance-muted">Доставок сьогодні:</div>
+                        <div class="fw-bold sd-num text-white">
+                            {{ today_stats.delivered_count }}
+                            <span class="fw-normal sd-balance-muted">({{ today_stats.earnings_total }} грн)</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div
+        id="sdActiveConnectionBanner"
+        class="alert alert-warning sd-connection-banner d-none"
+        role="status"
+    >
+        Втрачено з'єднання із сервером. Спроба автоматичного відновлення...
+    </div>
+
+    <div id="sdActiveActionAlert" class="alert d-none" role="alert"></div>
+
+    <!-- Empty state -->
+    <div
+        id="sdNoActiveOrderBox"
+        class="card shadow-sm border-0 {% if order %}d-none{% endif %}"
+    >
+        <div class="card-body text-center py-5">
+            <h2 class="h5 mb-2">Наразі немає активного замовлення</h2>
+            <p class="text-muted small mb-3">
+                Перейдіть до черги, перейдіть у статус «Онлайн» та оберіть доступне замовлення.
+            </p>
+            <a href="{% url 'courier:queue' %}" class="btn btn-primary btn-touch">
+                Перейти до черги замовлень
+            </a>
+        </div>
+    </div>
+
+    {% if order %}
+        <div id="sdActiveOrderContent">
+            <!-- Status & financial header -->
+            <div class="card shadow-sm border-0 mb-3">
+                <div class="card-body p-3">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                        <div>
+                            <h2 id="sdActiveOrderTitle" class="h5 mb-1">
+                                Замовлення №{{ order.pk }}
+                                <span class="badge text-bg-dark font-monospace ms-1" title="Код видачі для звірки в закладі">{{ order.pickup_code }}</span>
+                            </h2>
+                            <div class="small text-muted">
+                                Відстань доставки: <strong>{{ order.distance_km }} км</strong>
+                                &middot; Винагорода кур'єра:
+                                <strong class="text-success">{{ order.delivery_fee }} грн</strong>
+                                {% if order.cash_change_from %}
+                                    &middot; <span class="text-danger fw-semibold">Решта з {{ order.cash_change_from }} грн</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1">
+                            <span id="sdActiveStatusBadge" class="badge bg-primary">
+                                {{ order.get_status_display }}
+                            </span>
+                            <span
+                                id="sdActiveReadyBadge"
+                                class="badge {% if order.ready_at %}text-bg-success{% else %}text-bg-warning{% endif %} {% if not is_assigned %}d-none{% endif %}"
+                            >
+                                {% if order.ready_at %}Готове до видачі{% else %}Готується{% endif %}
+                            </span>
+                            <span class="badge text-bg-light border">
+                                {{ order.get_payment_method_display }} ({{ order.get_payment_status_display }})
+                            </span>
+                            <span class="badge text-bg-dark">
+                                Разом: {{ order.total }} грн
+                            </span>
+                        </div>
+                    </div>
+
+                    {% if order.courier_comment %}
+                        <div class="small bg-info-subtle rounded p-2 mt-2">
+                            <strong>Коментар для кур'єра:</strong> {{ order.courier_comment }}
+                        </div>
+                    {% endif %}
+                    {% if order.customer_comment %}
+                        <div class="small bg-light rounded p-2 mt-2">
+                            <strong>Коментар до замовлення (кухня):</strong> {{ order.customer_comment }}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Delivery stage action controls -->
+            <div class="card shadow-sm border-0 mb-3" id="sdActiveActionsCard">
+                <div class="card-body p-3">
+                    <h3 class="h6 mb-3">Дії з виконанням доставки</h3>
+
+                    <!-- Stage 1: courier_assigned (Pickup or Refuse) -->
+                    <div id="sdStageAssignedPanel" class="{% if not is_assigned %}d-none{% endif %}">
+                        <div
+                            id="sdPickupWaitNotice"
+                            class="alert alert-warning small py-2 mb-3 {% if order.ready_at %}d-none{% endif %}"
+                            role="status"
+                        >
+                            Заклад ще готує замовлення. Кнопка «Забрав замовлення» стане доступною одразу після позначки закладу <strong>«Готове до видачі»</strong>.
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2">
+                            <form
+                                id="sdPickupForm"
+                                method="post"
+                                action="{% url 'courier:pickup_order' order.pk %}"
+                                class="flex-grow-1 flex-sm-grow-0"
+                            >
+                                {% csrf_token %}
+                                <button
+                                    type="submit"
+                                    id="sdPickupBtn"
+                                    class="btn btn-success w-100 btn-touch"
+                                    {% if not order.ready_at %}disabled{% endif %}
+                                >
+                                    Забрав замовлення
+                                </button>
+                            </form>
+
+                            <button
+                                type="button"
+                                id="sdOpenRefuseModalBtn"
+                                class="btn btn-outline-danger btn-touch flex-grow-1 flex-sm-grow-0"
+                                data-bs-toggle="modal"
+                                data-bs-target="#sdRefuseModal"
+                            >
+                                Відмовитись до забору
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Stage 2: in_delivery (Deliver or Fail) -->
+                    <div id="sdStageInDeliveryPanel" class="{% if not is_in_delivery %}d-none{% endif %}">
+                        <form
+                            id="sdDeliverForm"
+                            method="post"
+                            action="{% url 'courier:deliver_order' order.pk %}"
+                            data-requires-cash="{% if order.payment_method == 'cash' %}true{% else %}false{% endif %}"
+                            data-requires-pin="{% if requires_pin_confirmation %}true{% else %}false{% endif %}"
+                        >
+                            {% csrf_token %}
+
+                            {% if order.payment_method == 'cash' %}
+                                <div id="sdCashConfirmBlock" class="alert alert-warning mb-3">
+                                    <div class="fw-semibold mb-1">
+                                        Оплата готівкою: отримайте {{ order.total }} грн від клієнта
+                                        {% if order.cash_change_from %}
+                                            (клієнт просив решту з {{ order.cash_change_from }} грн)
+                                        {% endif %}
+                                    </div>
+                                    <div class="form-check mt-2">
+                                        <input
+                                            class="form-check-input"
+                                            type="checkbox"
+                                            value="true"
+                                            id="sdCashReceivedCheckbox"
+                                            name="cash_received"
+                                        >
+                                        <label class="form-check-label small" for="sdCashReceivedCheckbox">
+                                            Підтверджую отримання готівки у сумі {{ order.total }} грн від клієнта
+                                        </label>
+                                    </div>
+                                </div>
+                            {% endif %}
+
+                            <div id="sdPinConfirmBlock" class="alert alert-primary mb-3 {% if not requires_pin_confirmation %}d-none{% endif %}">
+                                <label for="sdDeliveryPinInput" class="form-label fw-semibold mb-1">
+                                    4-значний PIN-код від клієнта <span class="text-danger">*</span>
+                                </label>
+                                <div class="row g-2 align-items-center">
+                                    <div class="col-12 col-sm-5">
+                                        <input
+                                            type="text"
+                                            id="sdDeliveryPinInput"
+                                            name="delivery_pin"
+                                            class="form-control font-monospace fs-5 text-center"
+                                            inputmode="numeric"
+                                            maxlength="4"
+                                            pattern="[0-9]{4}"
+                                            autocomplete="off"
+                                            placeholder="0000"
+                                        >
+                                    </div>
+                                    <div class="col-12 col-sm-7 small text-muted">
+                                        Запитайте код на екрані замовлення клієнта після передачі пакета.
+                                        <div id="sdPinAttemptsInfo" class="mt-1">
+                                            Залишилось спроб: <strong>{{ pin_attempts_remaining }}</strong> із {{ max_pin_attempts }}.
+                                        </div>
+                                        <div class="mt-1">
+                                            <a href="{% url 'core:support_list' %}?category=order_stuck&order_id={{ order.pk }}&subject=Клієнт%20не%20назвав%20PIN-код" class="link-danger">
+                                                Клієнт не зміг назвати код? Повідомити підтримку
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-wrap gap-2">
+                                <button
+                                    type="submit"
+                                    id="sdDeliverBtn"
+                                    class="btn btn-success btn-touch flex-grow-1 flex-sm-grow-0"
+                                    {% if order.payment_method == 'cash' or requires_pin_confirmation %}disabled{% endif %}
+                                >
+                                    Доставив
+                                </button>
+
+                                <button
+                                    type="button"
+                                    id="sdOpenFailModalBtn"
+                                    class="btn btn-outline-danger btn-touch flex-grow-1 flex-sm-grow-0"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#sdFailModal"
+                                >
+                                    Не вдалось доставити
+                                </button>
+
+                                <a
+                                    href="{% url 'core:support_list' %}?category=courier_emergency&order_id={{ order.pk }}"
+                                    class="btn btn-warning btn-touch flex-grow-1 flex-sm-grow-0"
+                                    title="Використовуйте при ДТП, поломці транспорту або пошкодженні пакета замість «Не вдалось доставити»"
+                                >
+                                    Форс-мажор (Підтримка)
+                                </a>
+                            </div>
+                            <div class="form-text mt-2">
+                                <strong>Важливо:</strong> кнопку «Не вдалось доставити» використовуйте лише коли клієнт не вийшов або відмовився.
+                                У разі поломки, ДТП чи іншого форс-мажору скористайтеся кнопкою «Форс-мажор (Підтримка)», щоб адміністратор коректно скасував замовлення без боргу клієнту.
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Venue & Client info -->
+            <div class="row g-3 mb-3">
+                <div class="col-12 col-md-6">
+                    <div class="card shadow-sm border-0 h-100">
+                        <div class="card-body p-3">
+                            <h3 class="h6 text-primary mb-2">1. Забір у закладі</h3>
+                            <div class="fw-semibold">{{ order.venue.name }}</div>
+                            <div class="small text-muted mb-1">{{ order.venue.address_text }}</div>
+                            <div class="small">
+                                Телефон закладу:
+                                <a href="tel:{{ order.venue.phone }}">{{ order.venue.phone }}</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 col-md-6">
+                    <div class="card shadow-sm border-0 h-100">
+                        <div class="card-body p-3">
+                            <h3 class="h6 text-success mb-2">2. Доставка клієнту</h3>
+                            <div class="fw-semibold">{{ order.client.full_name }}</div>
+                            <div class="small text-muted mb-1">
+                                {{ order.delivery_address_text|default:"Точка доставки на карті" }}
+                            </div>
+                            {% if order.formatted_delivery_details %}
+                                <div class="small fw-medium mb-1">
+                                    Деталі: {{ order.formatted_delivery_details }}
+                                </div>
+                            {% endif %}
+                            <div class="small">
+                                Телефон клієнта:
+                                <a href="tel:{{ order.contact_phone }}">{{ order.contact_phone }}</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Static pickup & drop-off markers map -->
+            <div class="card shadow-sm border-0 mb-3">
+                <div class="card-body p-3">
+                    <h3 class="h6 mb-2">Точки забору та доставки на карті</h3>
+                    <div id="sdActiveTileAlert" class="alert alert-warning small py-2 d-none" role="alert">
+                        Сервіс тайлів карти тимчасово недоступний.
+                    </div>
+                    <div
+                        id="sdActiveOrderMap"
+                        class="sd-active-map border"
+                        aria-label="Карта точок забору і доставки"
+                    ></div>
+                </div>
+            </div>
+
+            <!-- Order items snapshot -->
+            <div class="card shadow-sm border-0">
+                <div class="card-body p-3">
+                    <h3 class="h6 mb-2">Склад замовлення (для перевірки при заборі)</h3>
+                    <ul class="list-group list-group-flush small">
+                        {% for item in order.items.all %}
+                            <li class="list-group-item px-0 d-flex justify-content-between align-items-start gap-2">
+                                <div>
+                                    <strong>{{ item.item_name }}</strong> &times; {{ item.quantity }}
+                                    {% if item.modifiers.all %}
+                                        <div class="text-muted">
+                                            {% for mod in item.modifiers.all %}
+                                                {{ mod.group_name }}: {{ mod.modifier_name }}{% if not forloop.last %}; {% endif %}
+                                            {% endfor %}
+                                        </div>
+                                    {% endif %}
+                                </div>
+                                <span class="text-nowrap fw-semibold">{{ item.line_total }} грн</span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: Refuse order before pickup (T10) -->
+        <div
+            class="modal fade"
+            id="sdRefuseModal"
+            tabindex="-1"
+            aria-labelledby="sdRefuseModalLabel"
+            aria-hidden="true"
+        >
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <form
+                        id="sdRefuseForm"
+                        method="post"
+                        action="{% url 'courier:refuse_order' order.pk %}"
+                    >
+                        {% csrf_token %}
+                        <div class="modal-header">
+                            <h3 class="modal-title h5" id="sdRefuseModalLabel">
+                                Відмовитись від замовлення №{{ order.pk }}
+                            </h3>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div id="sdRefuseError" class="alert alert-danger py-2 small d-none"></div>
+                            <p class="small text-muted mb-2">
+                                Замовлення повернеться в чергу для інших кур'єрів. Вкажіть причину відмови.
+                            </p>
+                            <label for="id_courier_refuse_reason" class="form-label small fw-semibold">
+                                Причина відмови *
+                            </label>
+                            <textarea
+                                id="id_courier_refuse_reason"
+                                name="reason_text"
+                                rows="3"
+                                maxlength="500"
+                                required
+                                class="form-control"
+                                placeholder="Наприклад: поломка транспорту"
+                            ></textarea>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-outline-secondary btn-sm btn-touch" data-bs-dismiss="modal">
+                                Назад
+                            </button>
+                            <button type="submit" id="sdRefuseSubmitBtn" class="btn btn-danger btn-sm btn-touch">
+                                Підтвердити відмову
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: Failed delivery (T14) -->
+        <div
+            class="modal fade"
+            id="sdFailModal"
+            tabindex="-1"
+            aria-labelledby="sdFailModalLabel"
+            aria-hidden="true"
+        >
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <form
+                        id="sdFailForm"
+                        method="post"
+                        action="{% url 'courier:fail_delivery' order.pk %}"
+                    >
+                        {% csrf_token %}
+                        <div class="modal-header">
+                            <h3 class="modal-title h5" id="sdFailModalLabel">
+                                Не вдалось доставити замовлення №{{ order.pk }}
+                            </h3>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div id="sdFailError" class="alert alert-danger py-2 small d-none"></div>
+                            <fieldset class="mb-3">
+                                <legend class="form-label small fw-semibold">Оберіть причину *</legend>
+                                {% for code, label in failure_reasons %}
+                                    <div class="form-check mb-1">
+                                        <input
+                                            class="form-check-input js-fail-reason-radio"
+                                            type="radio"
+                                            name="reason_code"
+                                            id="id_fail_reason_{{ code }}"
+                                            value="{{ code }}"
+                                            {% if forloop.first %}checked{% endif %}
+                                            required
+                                        >
+                                        <label class="form-check-label small" for="id_fail_reason_{{ code }}">
+                                            {{ label }}
+                                        </label>
+                                    </div>
+                                {% endfor %}
+                            </fieldset>
+
+                            <label for="id_courier_fail_reason_text" class="form-label small fw-semibold">
+                                Коментар <span id="sdFailCommentRequiredMark" class="text-danger d-none">*</span>
+                            </label>
+                            <textarea
+                                id="id_courier_fail_reason_text"
+                                name="reason_text"
+                                rows="3"
+                                maxlength="500"
+                                class="form-control"
+                                placeholder="Додаткові деталі (обов'язково для «Інша причина»)"
+                            ></textarea>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-outline-secondary btn-sm btn-touch" data-bs-dismiss="modal">
+                                Назад
+                            </button>
+                            <button type="submit" id="sdFailSubmitBtn" class="btn btn-danger btn-sm btn-touch">
+                                Зафіксувати невдалу доставку
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+{{ initial_active_payload|json_script:"sdInitialActiveData" }}
+{% endblock %}
+
+{% block extra_js %}
+<script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+></script>
+<script src="{% static 'js/polling.js' %}"></script>
+<script src="{% static 'js/courier_active.js' %}"></script>
+{% endblock %}

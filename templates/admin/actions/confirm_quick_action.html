@@ -1,0 +1,19 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<div id="content-main">
+    <div class="module" style="padding: 16px; max-width: 640px;">
+        <h2 style="margin-top: 0;">{{ title }}</h2>
+        <p>{{ description }}</p>
+
+        <form method="post" action="">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ next_url }}">
+            <div class="submit-row">
+                <input type="submit" value="{{ confirm_label|default:'Підтвердити дію' }}" class="default">
+                <a href="{{ next_url }}" class="button cancel-link">Скасувати</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,513 @@
+{% extends "base.html" %}
+{% load static tz %}
+
+{% block title %}Панель замовлень партнера{% if venue %} — {{ venue.name }}{% endif %} — SmartDelivery{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+        <h1 class="h4 mb-0">
+            Панель замовлень{% if venue %}: {{ venue.name }}{% endif %}
+        </h1>
+        <div class="text-muted small">
+            Автоматичне оновлення кожні 4 секунди &middot; Час підтвердження: {{ partner_confirm_timeout_min }} хв
+        </div>
+    </div>
+    {% if venue %}
+        <a href="{% url 'orders:partner_history' %}" class="btn btn-outline-primary btn-sm btn-touch">
+            Архів замовлень
+        </a>
+    {% endif %}
+</div>
+
+{% if venue %}
+    <!-- Quick accepting toggle (Б6) + Onboarding visibility checklist (Г4) -->
+    <div class="card shadow-sm border-0 mb-3">
+        <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap small">
+                {% if visibility_checklist and visibility_checklist.can_receive_orders %}
+                    <span class="badge bg-success">Заклад у каталозі та приймає замовлення</span>
+                {% elif venue.is_accepting_orders %}
+                    <span class="badge bg-warning text-dark">Увага до видимості закладу</span>
+                {% else %}
+                    <span class="badge bg-danger">Прийом замовлень на паузі</span>
+                {% endif %}
+                {% if visibility_checklist %}
+                    <span class="text-muted">Доступних страв у меню: <strong>{{ visibility_checklist.available_items_count }}</strong></span>
+                {% endif %}
+            </div>
+            <form method="post" action="{% url 'catalog:partner_toggle_accepting' %}" class="d-inline">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'orders:partner_dashboard' %}">
+                {% if venue.is_accepting_orders %}
+                    <input type="hidden" name="is_accepting_orders" value="0">
+                    <button type="submit" class="btn btn-outline-danger btn-sm">
+                        Поставити на паузу
+                    </button>
+                {% else %}
+                    <input type="hidden" name="is_accepting_orders" value="1">
+                    <button type="submit" class="btn btn-success btn-sm">
+                        Відновити прийом замовлень
+                    </button>
+                {% endif %}
+            </form>
+        </div>
+        {% if visibility_checklist and visibility_checklist.missing_reasons %}
+            <div class="card-footer bg-warning-subtle py-2 px-3 small">
+                <strong>Чому заклад може не приймати замовлення зараз:</strong>
+                <ul class="mb-0 ps-3 mt-1">
+                    {% for reason in visibility_checklist.missing_reasons %}
+                        <li>{{ reason }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        {% endif %}
+    </div>
+{% endif %}
+
+{% if not venue %}
+    <div class="card shadow-sm border-0">
+        <div class="card-body p-4 text-center">
+            <h2 class="h5 mb-2">Профіль закладу ще не створено</h2>
+            <p class="text-muted small mb-3">
+                Заповніть дані вашого закладу, щоб почати приймати замовлення від клієнтів.
+            </p>
+            <a href="{% url 'catalog:partner_profile' %}" class="btn btn-primary btn-touch">
+                Налаштувати заклад
+            </a>
+        </div>
+    </div>
+{% else %}
+    <div
+        id="sdPartnerDashboardRoot"
+        data-poll-url="{{ poll_url }}"
+    >
+        <div
+            id="sdPartnerConnectionBanner"
+            class="alert alert-warning sd-connection-banner d-none"
+            role="status"
+        >
+            Втрачено з'єднання із сервером. Спроба автоматичного відновлення...
+        </div>
+
+        <div id="sdPartnerActionAlert" class="alert d-none" role="alert"></div>
+
+        <!-- Summary bar -->
+        <div class="row g-2 mb-4">
+            <div class="col-6 col-md-3">
+                <div class="card sd-kpi-card text-center h-100">
+                    <div class="card-body py-2 px-2">
+                        <div class="small text-muted">Вхідні</div>
+                        <div id="sdIncomingCount" class="fs-4 fw-bold text-warning-emphasis sd-num">{{ incoming|length }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card sd-kpi-card text-center h-100">
+                    <div class="card-body py-2 px-2">
+                        <div class="small text-muted">Активні</div>
+                        <div id="sdActiveCount" class="fs-4 fw-bold text-dark sd-num">{{ active|length }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card sd-kpi-card text-center h-100">
+                    <div class="card-body py-2 px-2">
+                        <div class="small text-muted">Історія</div>
+                        <div id="sdHistoryCount" class="fs-4 fw-bold text-secondary sd-num">{{ history|length }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card sd-kpi-card text-center h-100">
+                    <div class="card-body py-2 px-2">
+                        <div class="small text-muted">Рейтинг закладу</div>
+                        <div class="fs-4 fw-bold sd-num">
+                            {% if venue_rating_summary and venue_rating_summary.has_ratings %}
+                                <span class="sd-star-icon" aria-hidden="true">&#9733;</span>
+                                {{ venue_rating_summary.display_average }}
+                                <span class="small fw-normal text-muted">({{ venue_rating_summary.count }})</span>
+                            {% else %}
+                                <span class="fs-6 text-muted fw-medium">Немає оцінок</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 1: Incoming (pending_partner) -->
+        <section class="mb-4" aria-labelledby="incomingHeading">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 id="incomingHeading" class="h5 mb-0">
+                    Вхідні замовлення
+                    <span class="badge text-bg-warning ms-1" id="sdIncomingBadge">{{ incoming|length }}</span>
+                </h2>
+                <span class="small text-muted" id="sdPartnerPollTime"></span>
+            </div>
+
+            <div id="sdPartnerIncomingList" class="row g-3">
+                {% for order in incoming %}
+                    <div class="col-12">
+                        <div class="card sd-partner-incoming-card">
+                            <div class="sd-partner-incoming-head d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div class="d-flex align-items-center flex-wrap gap-2">
+                                    <h3 class="h6 mb-0 text-white">
+                                        Замовлення №{{ order.pk }}
+                                    </h3>
+                                    <span class="badge text-bg-light text-dark font-monospace" title="Код видачі для кур'єра">{{ order.pickup_code }}</span>
+                                    <span class="small text-muted">
+                                        {% timezone "Europe/Kyiv" %}{{ order.created_at|date:"d.m.Y H:i" }}{% endtimezone %} (Київ)
+                                        &middot; {{ order.client.full_name }} ({{ order.contact_phone }})
+                                    </span>
+                                </div>
+                                <div class="d-flex flex-wrap gap-1">
+                                    <span class="badge bg-warning text-dark">{{ order.get_status_display }}</span>
+                                    <span class="badge text-bg-light text-dark">{{ order.get_payment_method_display }}</span>
+                                    <span class="badge bg-success sd-num">{{ order.total }} грн</span>
+                                </div>
+                            </div>
+                            <div class="card-body p-3">
+
+                                <ul class="list-unstyled small mb-2">
+                                    {% for item in order.items.all %}
+                                        <li class="mb-1">
+                                            <strong>{{ item.item_name }}</strong> &times; {{ item.quantity }}
+                                            <span class="text-muted">({{ item.line_total }} грн)</span>
+                                            {% if item.modifiers.all %}
+                                                <div class="text-muted ps-3">
+                                                    {% for mod in item.modifiers.all %}
+                                                        {{ mod.group_name }}: {{ mod.modifier_name }}{% if not forloop.last %}; {% endif %}
+                                                    {% endfor %}
+                                                </div>
+                                            {% endif %}
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+
+                                {% if order.customer_comment %}
+                                    <div class="small bg-light rounded p-2 mb-2">
+                                        <strong>Коментар клієнта:</strong> {{ order.customer_comment }}
+                                    </div>
+                                {% endif %}
+
+                                <div class="d-flex flex-wrap gap-2 pt-2 border-top align-items-center">
+                                    <form
+                                        method="post"
+                                        action="{% url 'orders:partner_order_confirm' order.pk %}"
+                                        class="d-inline-flex align-items-center gap-2 flex-wrap js-partner-direct-form"
+                                    >
+                                        {% csrf_token %}
+                                        <select
+                                            name="estimated_prep_minutes"
+                                            class="form-select form-select-sm"
+                                            style="width: auto;"
+                                            aria-label="Час приготування"
+                                        >
+                                            <option value="15" {% if venue.default_prep_minutes == 15 %}selected{% endif %}>~15 хв</option>
+                                            <option value="25" {% if venue.default_prep_minutes == 25 or not venue.default_prep_minutes %}selected{% endif %}>~25 хв</option>
+                                            <option value="40" {% if venue.default_prep_minutes == 40 %}selected{% endif %}>~40 хв</option>
+                                            <option value="55" {% if venue.default_prep_minutes == 55 %}selected{% endif %}>~55 хв</option>
+                                        </select>
+                                        <button type="submit" class="btn btn-success btn-sm btn-touch">
+                                            Підтвердити
+                                        </button>
+                                    </form>
+                                    <button
+                                        type="button"
+                                        class="btn btn-outline-danger btn-sm btn-touch js-open-reason-modal"
+                                        data-action-url="{% url 'orders:partner_order_reject' order.pk %}"
+                                        data-modal-title="Відхилити замовлення №{{ order.pk }}"
+                                        data-submit-label="Відхилити замовлення"
+                                    >
+                                        Відхилити
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                {% empty %}
+                    <div class="col-12">
+                        <div class="card shadow-sm border-0">
+                            <div class="card-body text-center text-muted small py-4">
+                                Немає нових замовлень, що очікують підтвердження.
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        </section>
+
+        <!-- Section 2: Active (processing, courier_assigned, in_delivery) -->
+        <section class="mb-4" aria-labelledby="activeHeading">
+            <h2 id="activeHeading" class="h5 mb-2">
+                Активні замовлення
+                <span class="badge text-bg-primary ms-1" id="sdActiveBadge">{{ active|length }}</span>
+            </h2>
+
+            <div id="sdPartnerActiveList" class="row g-3">
+                {% for order in active %}
+                    <div class="col-12">
+                        <div class="card shadow-sm border-0">
+                            <div class="card-body p-3">
+                                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                                    <div>
+                                        <h3 class="h6 mb-1">
+                                            Замовлення №{{ order.pk }}
+                                            <span class="badge text-bg-dark font-monospace ms-1" title="Код видачі для кур'єра">{{ order.pickup_code }}</span>
+                                        </h3>
+                                        <div class="small text-muted">
+                                            Підтверджено: {% timezone "Europe/Kyiv" %}{{ order.confirmed_at|date:"d.m.Y H:i" }}{% endtimezone %} (Київ)
+                                            &middot; {{ order.client.full_name }} ({{ order.contact_phone }})
+                                        </div>
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        <span class="badge bg-primary">{{ order.get_status_display }}</span>
+                                        {% if order.status == 'processing' or order.status == 'courier_assigned' %}
+                                            {% if order.ready_at %}
+                                                <span class="badge text-bg-success">Готове до видачі</span>
+                                            {% else %}
+                                                <span class="badge text-bg-warning">Готується</span>
+                                            {% endif %}
+                                        {% endif %}
+                                        <span class="badge text-bg-light border">{{ order.total }} грн</span>
+                                    </div>
+                                </div>
+
+                                {% if order.courier %}
+                                    <div class="small text-muted mb-2">
+                                        <strong>Кур'єр:</strong> {{ order.courier.user.full_name }}
+                                        ({{ order.courier.get_transport_type_display }}{% if order.courier.user.phone %}, {{ order.courier.user.phone }}{% endif %})
+                                    </div>
+                                {% endif %}
+
+                                <ul class="list-unstyled small mb-2">
+                                    {% for item in order.items.all %}
+                                        <li class="mb-1">
+                                            <strong>{{ item.item_name }}</strong> &times; {{ item.quantity }}
+                                            {% if item.modifiers.all %}
+                                                <span class="text-muted">
+                                                    ({% for mod in item.modifiers.all %}{{ mod.modifier_name }}{% if not forloop.last %}, {% endif %}{% endfor %})
+                                                </span>
+                                            {% endif %}
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+
+                                <div class="d-flex flex-wrap gap-2 pt-2 border-top align-items-center">
+                                    {% if order.status == 'processing' or order.status == 'courier_assigned' %}
+                                        {% if not order.ready_at %}
+                                            <form
+                                                method="post"
+                                                action="{% url 'orders:partner_order_ready' order.pk %}"
+                                                class="d-inline js-partner-direct-form"
+                                            >
+                                                {% csrf_token %}
+                                                <button type="submit" class="btn btn-primary btn-sm btn-touch">
+                                                    Готове до видачі
+                                                </button>
+                                            </form>
+                                        {% endif %}
+                                        <button
+                                            type="button"
+                                            class="btn btn-outline-danger btn-sm btn-touch js-open-reason-modal"
+                                            data-action-url="{% url 'orders:partner_order_cancel' order.pk %}"
+                                            data-modal-title="Скасувати замовлення №{{ order.pk }}"
+                                            data-submit-label="Скасувати замовлення"
+                                        >
+                                            Скасувати замовлення
+                                        </button>
+                                    {% else %}
+                                        <span class="small text-muted">
+                                            Замовлення передано кур'єру (в дорозі).
+                                        </span>
+                                    {% endif %}
+                                    <a
+                                        href="{% url 'core:support_list' %}?category=partner_issue&order_id={{ order.pk }}"
+                                        class="btn btn-outline-secondary btn-sm ms-auto"
+                                    >
+                                        Підтримка
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                {% empty %}
+                    <div class="col-12">
+                        <div class="card shadow-sm border-0">
+                            <div class="card-body text-center text-muted small py-4">
+                                Наразі активних замовлень немає.
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        </section>
+
+        <!-- Section 3: History (delivered, cancelled, delivery_failed) -->
+        <section aria-labelledby="historyHeading">
+            <h2 id="historyHeading" class="h5 mb-2">
+                Останні завершені замовлення
+                <span class="badge text-bg-secondary ms-1" id="sdHistoryBadge">{{ history|length }}</span>
+            </h2>
+
+            <div class="card shadow-sm border-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 small">
+                        <thead class="table-light">
+                            <tr>
+                                <th scope="col">№</th>
+                                <th scope="col">Закрито (Київ)</th>
+                                <th scope="col">Статус</th>
+                                <th scope="col">Оплата</th>
+                                <th scope="col" class="text-end">Сума</th>
+                                <th scope="col">Причина</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sdPartnerHistoryList">
+                            {% for order in history %}
+                                <tr>
+                                    <td class="fw-semibold">№{{ order.pk }}</td>
+                                    <td class="text-nowrap">
+                                        {% if order.closed_at %}
+                                            {% timezone "Europe/Kyiv" %}{{ order.closed_at|date:"d.m.Y H:i" }}{% endtimezone %}
+                                        {% else %}
+                                            —
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <span class="badge {% if order.status == 'delivered' %}bg-success{% else %}bg-danger{% endif %}">
+                                            {{ order.get_status_display }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        {% if order.status == 'cancelled' and order.payment_method == 'cash' %}
+                                            {{ order.get_payment_method_display }} (Скасовано, без оплати)
+                                        {% else %}
+                                            {{ order.get_payment_method_display }} ({{ order.get_payment_status_display }})
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-end text-nowrap fw-semibold">{{ order.total }} грн</td>
+                                    <td>
+                                        {% if order.outcome_reason_code %}
+                                            {{ order.get_outcome_reason_code_display }}{% if order.outcome_reason_text and order.outcome_reason_text != order.get_outcome_reason_code_display %}: {{ order.outcome_reason_text }}{% endif %}
+                                        {% else %}
+                                            —
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="6" class="text-center text-muted py-4">
+                                        Історія замовлень поки порожня.
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 4: Customer Reviews of Partner's Venue -->
+        <section class="mt-4" aria-labelledby="partnerReviewsHeading">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <h2 id="partnerReviewsHeading" class="h5 mb-0">Відгуки клієнтів про заклад</h2>
+                {% if venue_rating_summary and venue_rating_summary.has_ratings %}
+                    <span class="sd-rating-pill">
+                        <span class="sd-star-icon" aria-hidden="true">&#9733;</span>
+                        <span>{{ venue_rating_summary.display_average }}</span>
+                        <span class="fw-normal opacity-75">({{ venue_rating_summary.count }} відг.)</span>
+                    </span>
+                {% endif %}
+            </div>
+
+            <div class="card">
+                <div class="card-body p-3">
+                    {% if recent_venue_reviews %}
+                        <div class="row g-3">
+                            {% for rev in recent_venue_reviews %}
+                                <div class="col-12 col-md-6">
+                                    <div class="sd-review-card h-100">
+                                        <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                            <div class="small fw-semibold">
+                                                {{ rev.author_short_name }}
+                                                <span class="text-muted fw-normal">&middot; Замовлення №{{ rev.order_id }}</span>
+                                            </div>
+                                            <span class="sd-rating-pill">
+                                                <span class="sd-star-icon" aria-hidden="true">&#9733;</span>
+                                                <span>{{ rev.rating }}/5</span>
+                                            </span>
+                                        </div>
+                                        <div class="text-muted mb-2" style="font-size: 0.75rem;">
+                                            {% timezone "Europe/Kyiv" %}{{ rev.created_at|date:"d.m.Y H:i" }}{% endtimezone %}
+                                        </div>
+                                        <p class="small mb-0 {% if not rev.comment %}text-muted fst-italic{% endif %}">
+                                            {{ rev.comment|default:"Оцінка без текстового коментаря." }}
+                                        </p>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="text-center text-muted small py-3">
+                            Поки що немає відгуків клієнтів про ваш заклад.
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Modal for mandatory reject/cancel reason -->
+    <div
+        class="modal fade"
+        id="sdPartnerReasonModal"
+        tabindex="-1"
+        aria-labelledby="sdPartnerReasonModalLabel"
+        aria-hidden="true"
+    >
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form id="sdPartnerReasonForm" method="post" action="">
+                    {% csrf_token %}
+                    <div class="modal-header">
+                        <h3 class="modal-title h5" id="sdPartnerReasonModalLabel">Вкажіть причину</h3>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрити"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div id="sdPartnerReasonError" class="alert alert-danger py-2 small d-none"></div>
+                        <label for="id_partner_reason_text" class="form-label small fw-semibold">
+                            Причина відхилення / скасування *
+                        </label>
+                        <textarea
+                            id="id_partner_reason_text"
+                            name="reason_text"
+                            rows="3"
+                            maxlength="500"
+                            required
+                            class="form-control"
+                            placeholder="Наприклад: закінчились інгредієнти"
+                        ></textarea>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary btn-sm btn-touch" data-bs-dismiss="modal">
+                            Назад
+                        </button>
+                        <button type="submit" id="sdPartnerReasonSubmitBtn" class="btn btn-danger btn-sm btn-touch">
+                            Підтвердити
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if venue %}
+    <script src="{% static 'js/polling.js' %}"></script>
+    <script src="{% static 'js/partner_orders.js' %}"></script>
+{% endif %}
+{% endblock %}

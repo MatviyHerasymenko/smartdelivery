@@ -1,0 +1,344 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Профіль клієнта — SmartDelivery{% endblock %}
+
+{% block extra_css %}
+<link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+>
+<style>
+    .sd-map-canvas {
+        height: 220px;
+        width: 100%;
+        border-radius: 0.375rem;
+        background-color: #e9ecef;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <div class="col-12 col-lg-7">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <h1 class="h4 mb-3">Особисті дані</h1>
+
+                <div class="d-flex align-items-center gap-3 mb-4">
+                    {% if request.user.avatar %}
+                        <img
+                            src="{{ request.user.avatar.url }}"
+                            alt="Фото профілю"
+                            class="rounded-circle object-fit-cover border"
+                            width="72"
+                            height="72"
+                        >
+                    {% else %}
+                        <div
+                            class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center fw-semibold fs-4 border"
+                            style="width: 72px; height: 72px;"
+                        >
+                            {{ request.user.full_name|slice:":1"|upper }}
+                        </div>
+                    {% endif %}
+                    <div>
+                        <div class="fw-semibold">{{ request.user.full_name }}</div>
+                        <div class="text-muted small">{{ request.user.email }}</div>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle mt-1">
+                            {{ request.user.get_role_display }}
+                        </span>
+                    </div>
+                </div>
+
+                {% if profile_form.non_field_errors %}
+                    <div class="alert alert-danger" role="alert">
+                        {% for error in profile_form.non_field_errors %}
+                            <div>{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <form method="post" action="{% url 'accounts:client_profile' %}" enctype="multipart/form-data">
+                    {% csrf_token %}
+
+                    <div class="mb-3">
+                        <label for="{{ profile_form.full_name.id_for_label }}" class="form-label">
+                            {{ profile_form.full_name.label }} *
+                        </label>
+                        {{ profile_form.full_name }}
+                        {% if profile_form.full_name.errors %}
+                            <div class="invalid-feedback d-block">{{ profile_form.full_name.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="{{ profile_form.email.id_for_label }}" class="form-label">
+                            {{ profile_form.email.label }} *
+                        </label>
+                        {{ profile_form.email }}
+                        <div class="form-text">Використовується для входу в обліковий запис.</div>
+                        {% if profile_form.email.errors %}
+                            <div class="invalid-feedback d-block">{{ profile_form.email.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="{{ profile_form.phone.id_for_label }}" class="form-label">
+                            {{ profile_form.phone.label }}
+                        </label>
+                        {{ profile_form.phone }}
+                        <div class="form-text">{{ profile_form.phone.help_text }}</div>
+                        {% if profile_form.phone.errors %}
+                            <div class="invalid-feedback d-block">{{ profile_form.phone.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="{{ profile_form.avatar.id_for_label }}" class="form-label">
+                            {{ profile_form.avatar.label }}
+                        </label>
+                        {{ profile_form.avatar }}
+                        <div class="form-text">{{ profile_form.avatar.help_text }}</div>
+                        {% if profile_form.avatar.errors %}
+                            <div class="invalid-feedback d-block">{{ profile_form.avatar.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    {% if request.user.avatar %}
+                        <div class="form-check mb-3">
+                            {{ profile_form.remove_avatar }}
+                            <label class="form-check-label" for="{{ profile_form.remove_avatar.id_for_label }}">
+                                {{ profile_form.remove_avatar.label }}
+                            </label>
+                        </div>
+                    {% endif %}
+
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="submit" class="btn btn-primary btn-touch">Зберегти профіль</button>
+                        <a href="{% url 'accounts:password_change' %}" class="btn btn-outline-secondary btn-touch">
+                            Змінити пароль
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-5">
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-body p-4">
+                <h2 class="h5 mb-3">Адреса доставки</h2>
+
+                {% if address_form.non_field_errors %}
+                    <div class="alert alert-danger" role="alert">
+                        {% for error in address_form.non_field_errors %}
+                            <div>{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <form method="post" action="{% url 'accounts:client_delivery_address' %}">
+                    {% csrf_token %}
+
+                    <div
+                        class="sd-map-picker mb-3"
+                        data-lat-input="#{{ address_form.delivery_lat.id_for_label }}"
+                        data-lng-input="#{{ address_form.delivery_lng.id_for_label }}"
+                        data-address-input="#{{ address_form.delivery_address_text.id_for_label }}"
+                        data-reverse-url="{% url 'core:geo_reverse' %}"
+                        data-search-url="{% url 'core:geo_search' %}"
+                        data-coords-display="#profileCoordsBadge"
+                        data-geo-btn="#profileGeoBtn"
+                        data-tile-alert="#profileTileAlert"
+                        data-geo-status="#profileGeoStatus"
+                        data-require-coords="false"
+                    >
+                        <div id="profileTileAlert" class="alert alert-warning small py-2 d-none" role="alert">
+                            Сервіс тайлів карти тимчасово недоступний.
+                        </div>
+                        <div class="sd-map-canvas mb-2 border" aria-label="Карта вибору збереженої адреси"></div>
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                            <button type="button" id="profileGeoBtn" class="btn btn-outline-secondary btn-sm">
+                                Моє місцезнаходження
+                            </button>
+                            <span id="profileCoordsBadge" class="badge text-bg-secondary">Координати не обрано</span>
+                        </div>
+                        <div id="profileGeoStatus" class="small text-muted mb-2"></div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="{{ address_form.delivery_address_text.id_for_label }}" class="form-label">
+                            {{ address_form.delivery_address_text.label }}
+                        </label>
+                        {{ address_form.delivery_address_text }}
+                        {% if address_form.delivery_address_text.errors %}
+                            <div class="invalid-feedback d-block">{{ address_form.delivery_address_text.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label for="{{ address_form.delivery_entrance.id_for_label }}" class="form-label small">
+                                {{ address_form.delivery_entrance.label }}
+                            </label>
+                            {{ address_form.delivery_entrance }}
+                        </div>
+                        <div class="col-6">
+                            <label for="{{ address_form.delivery_floor.id_for_label }}" class="form-label small">
+                                {{ address_form.delivery_floor.label }}
+                            </label>
+                            {{ address_form.delivery_floor }}
+                        </div>
+                        <div class="col-6">
+                            <label for="{{ address_form.delivery_apartment.id_for_label }}" class="form-label small">
+                                {{ address_form.delivery_apartment.label }}
+                            </label>
+                            {{ address_form.delivery_apartment }}
+                        </div>
+                        <div class="col-6">
+                            <label for="{{ address_form.delivery_intercom.id_for_label }}" class="form-label small">
+                                {{ address_form.delivery_intercom.label }}
+                            </label>
+                            {{ address_form.delivery_intercom }}
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="{{ address_form.courier_notes.id_for_label }}" class="form-label small">
+                            {{ address_form.courier_notes.label }}
+                        </label>
+                        {{ address_form.courier_notes }}
+                    </div>
+
+                    <details class="mb-3 small text-muted">
+                        <summary style="cursor: pointer;">Точні координати (заповнюються автоматично з карти)</summary>
+                        <div class="row g-2 mt-2">
+                            <div class="col-6">
+                                <label for="{{ address_form.delivery_lat.id_for_label }}" class="form-label small">
+                                    {{ address_form.delivery_lat.label }}
+                                </label>
+                                {{ address_form.delivery_lat }}
+                                {% if address_form.delivery_lat.errors %}
+                                    <div class="invalid-feedback d-block">{{ address_form.delivery_lat.errors|join:", " }}</div>
+                                {% endif %}
+                            </div>
+                            <div class="col-6">
+                                <label for="{{ address_form.delivery_lng.id_for_label }}" class="form-label small">
+                                    {{ address_form.delivery_lng.label }}
+                                </label>
+                                {{ address_form.delivery_lng }}
+                                {% if address_form.delivery_lng.errors %}
+                                    <div class="invalid-feedback d-block">{{ address_form.delivery_lng.errors|join:", " }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </details>
+
+                    <button type="submit" class="btn btn-outline-primary w-100 btn-touch">Зберегти адресу</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <h2 class="h5 mb-0">Замовлення та заборгованість</h2>
+                    <a href="{% url 'orders:history' %}" class="btn btn-outline-secondary btn-sm">
+                        Мої замовлення
+                    </a>
+                </div>
+
+                {% if open_debts %}
+                    <div class="alert alert-danger small" role="alert">
+                        <strong>Оформлення нових замовлень тимчасово заблоковано.</strong>
+                        Сума відкритої заборгованості: <strong>{{ open_debt_total }} грн</strong>.
+                        Погасіть борг нижче (демо-оплата карткою) або зверніться до адміністратора.
+                    </div>
+                {% else %}
+                    <div class="alert alert-success py-2 small mb-3" role="status">
+                        Відкритої заборгованості немає.
+                    </div>
+                {% endif %}
+
+                {% if client_debts %}
+                    <ul class="list-group list-group-flush">
+                        {% for debt in client_debts %}
+                            <li class="list-group-item px-0 py-3">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                    <div>
+                                        <div class="fw-semibold">
+                                            Замовлення №{{ debt.order_id }}
+                                            {% if debt.order.venue %}
+                                                &middot; {{ debt.order.venue.name }}
+                                            {% endif %}
+                                        </div>
+                                        <div class="text-muted small">
+                                            Створено: {{ debt.created_at|date:"d.m.Y H:i" }}
+                                        </div>
+                                    </div>
+                                    <div class="text-end">
+                                        <div class="fw-bold">{{ debt.amount }} грн</div>
+                                        {% if debt.status == 'open' %}
+                                            <span class="badge bg-danger">{{ debt.get_status_display }}</span>
+                                        {% elif debt.status == 'paid' %}
+                                            <span class="badge bg-success">{{ debt.get_status_display }}</span>
+                                        {% else %}
+                                            <span class="badge bg-secondary">{{ debt.get_status_display }}</span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+
+                                {% if debt.status == 'open' %}
+                                    <div class="d-flex flex-column gap-2 mt-2">
+                                        <form
+                                            method="post"
+                                            action="{% url 'finance:pay_debt' debt.pk %}"
+                                        >
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-danger btn-sm w-100 btn-touch">
+                                                Погасити карткою (демо) — {{ debt.amount }} грн
+                                            </button>
+                                        </form>
+                                        <a
+                                            href="{% url 'core:support_list' %}?category=debt_dispute&debt_id={{ debt.pk }}&order_id={{ debt.order_id }}"
+                                            class="btn btn-outline-secondary btn-sm w-100"
+                                        >
+                                            Оскаржити заборгованість у підтримці
+                                        </a>
+                                    </div>
+                                {% else %}
+                                    <div class="small text-muted mt-1">
+                                        Закрито: {{ debt.closed_at|date:"d.m.Y H:i" }}
+                                        {% if debt.close_method %}
+                                            &middot; {{ debt.get_close_method_display }}
+                                        {% endif %}
+                                        {% if debt.close_reason %}
+                                            <div class="mt-1">Примітка: {{ debt.close_reason }}</div>
+                                        {% endif %}
+                                    </div>
+                                {% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-muted small mb-0">
+                        Історія заборгованостей порожня.
+                    </p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+></script>
+<script src="{% static 'js/map_picker.js' %}"></script>
+{% endblock %}

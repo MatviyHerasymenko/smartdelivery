@@ -1,0 +1,326 @@
+{% load static %}<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <title>{% block title %}SmartDelivery{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+    >
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+        integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
+        crossorigin="anonymous"
+    >
+    <link rel="stylesheet" href="{% static 'css/app.css' %}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body class="d-flex flex-column min-vh-100">
+    <header class="sticky-top">
+        <nav class="navbar navbar-expand-lg navbar-light sd-navbar" aria-label="Головна навігація">
+            <div class="container">
+                {% if request.user.is_authenticated and request.user.is_staff %}
+                    <a class="navbar-brand" href="/admin/">
+                        <span class="sd-brand-mark" aria-hidden="true">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11v14H5z"/><path d="M15 8h4l3 4v5h-7V8z"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+                        </span>
+                        <span>SmartDelivery</span>
+                    </a>
+                {% elif request.user.is_authenticated and request.user.role == 'partner' and request.user.is_verified %}
+                    <a class="navbar-brand" href="{% url 'orders:partner_dashboard' %}">
+                        <span class="sd-brand-mark" aria-hidden="true">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11v14H5z"/><path d="M15 8h4l3 4v5h-7V8z"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+                        </span>
+                        <span>SmartDelivery</span>
+                    </a>
+                {% elif request.user.is_authenticated and request.user.role == 'courier' and request.user.is_verified %}
+                    <a class="navbar-brand" href="{% url 'courier:queue' %}">
+                        <span class="sd-brand-mark" aria-hidden="true">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11v14H5z"/><path d="M15 8h4l3 4v5h-7V8z"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+                        </span>
+                        <span>SmartDelivery</span>
+                    </a>
+                {% else %}
+                    <a class="navbar-brand" href="/">
+                        <span class="sd-brand-mark" aria-hidden="true">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11v14H5z"/><path d="M15 8h4l3 4v5h-7V8z"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+                        </span>
+                        <span>SmartDelivery</span>
+                    </a>
+                {% endif %}
+
+                <button
+                    class="navbar-toggler border-0"
+                    type="button"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#mainNavbar"
+                    aria-controls="mainNavbar"
+                    aria-expanded="false"
+                    aria-label="Перемкнути навігацію"
+                >
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+
+                <div class="collapse navbar-collapse" id="mainNavbar">
+                    <ul class="navbar-nav me-auto mb-2 mb-lg-0 gap-lg-1">
+                        {% block nav_items %}
+                            <li class="nav-item">
+                                <a
+                                    class="nav-link {% if request.resolver_match.app_name == 'catalog' and request.resolver_match.url_name == 'home' %}active{% endif %}"
+                                    href="{% url 'catalog:home' %}"
+                                >Каталог</a>
+                            </li>
+                            {% if not request.user.is_authenticated %}
+                                <li class="nav-item">
+                                    <a
+                                        class="nav-link {% if request.resolver_match.url_name == 'cart' %}active{% endif %}"
+                                        href="{% url 'orders:cart' %}"
+                                    >
+                                        Кошик
+                                        <span
+                                            id="navCartBadge"
+                                            class="badge rounded-pill text-bg-dark ms-1 {% if not nav_cart_items_count %}d-none{% endif %}"
+                                        >{{ nav_cart_items_count }}</span>
+                                    </a>
+                                </li>
+                            {% elif request.user.role == 'client' %}
+                                <li class="nav-item">
+                                    <a
+                                        class="nav-link {% if request.resolver_match.url_name == 'cart' %}active{% endif %}"
+                                        href="{% url 'orders:cart' %}"
+                                    >
+                                        Кошик
+                                        <span
+                                            id="navCartBadge"
+                                            class="badge rounded-pill text-bg-dark ms-1 {% if not nav_cart_items_count %}d-none{% endif %}"
+                                        >{{ nav_cart_items_count }}</span>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a
+                                        class="nav-link {% if request.resolver_match.url_name == 'history' or request.resolver_match.url_name == 'detail' %}active{% endif %}"
+                                        href="{% url 'orders:history' %}"
+                                    >Мої замовлення</a>
+                                </li>
+                                <li class="nav-item">
+                                    <a
+                                        class="nav-link {% if request.resolver_match.url_name == 'client_profile' %}active{% endif %}"
+                                        href="{% url 'accounts:client_profile' %}"
+                                    >Мій профіль</a>
+                                </li>
+                            {% elif request.user.role == 'partner' %}
+                                {% if request.user.is_verified %}
+                                    <li class="nav-item">
+                                        <a
+                                            class="nav-link {% if request.resolver_match.url_name == 'partner_dashboard' %}active{% endif %}"
+                                            href="{% url 'orders:partner_dashboard' %}"
+                                        >
+                                            Замовлення
+                                            {% if nav_partner_incoming_count %}
+                                                <span class="badge rounded-pill text-bg-warning text-dark ms-1">{{ nav_partner_incoming_count }}</span>
+                                            {% endif %}
+                                        </a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a
+                                            class="nav-link {% if request.resolver_match.url_name == 'partner_menu' %}active{% endif %}"
+                                            href="{% url 'catalog:partner_menu' %}"
+                                        >Меню</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a
+                                            class="nav-link {% if request.resolver_match.url_name == 'partner_schedule' %}active{% endif %}"
+                                            href="{% url 'catalog:partner_schedule' %}"
+                                        >Графік</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a
+                                            class="nav-link {% if request.resolver_match.url_name == 'partner_profile' %}active{% endif %}"
+                                            href="{% url 'catalog:partner_profile' %}"
+                                        >Заклад</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a
+                                            class="nav-link {% if request.resolver_match.url_name == 'partner_summary' %}active{% endif %}"
+                                            href="{% url 'finance:partner_summary' %}"
+                                        >Фінанси</a>
+                                    </li>
+                                {% else %}
+                                    <li class="nav-item">
+                                        <a class="nav-link" href="{% url 'accounts:pending_verification' %}">Статус верифікації</a>
+                                    </li>
+                                {% endif %}
+                            {% elif request.user.role == 'courier' %}
+                                {% if request.user.is_verified %}
+                                    <li class="nav-item">
+                                        <a
+                                            class="nav-link {% if request.resolver_match.url_name == 'queue' %}active{% endif %}"
+                                            href="{% url 'courier:queue' %}"
+                                        >Черга замовлень</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a
+                                            class="nav-link {% if request.resolver_match.url_name == 'active_order' %}active{% endif %}"
+                                            href="{% url 'courier:active_order' %}"
+                                        >
+                                            Активне замовлення
+                                            {% if nav_courier_active_order_id %}
+                                                <span class="badge rounded-pill text-bg-warning text-dark ms-1">№{{ nav_courier_active_order_id }}</span>
+                                            {% endif %}
+                                        </a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a
+                                            class="nav-link {% if request.resolver_match.app_name == 'courier' and request.resolver_match.url_name == 'history' %}active{% endif %}"
+                                            href="{% url 'courier:history' %}"
+                                        >Історія</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a
+                                            class="nav-link {% if request.resolver_match.url_name == 'courier_summary' %}active{% endif %}"
+                                            href="{% url 'finance:courier_summary' %}"
+                                        >Фінанси</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a
+                                            class="nav-link {% if request.resolver_match.url_name == 'courier_profile' %}active{% endif %}"
+                                            href="{% url 'accounts:courier_profile' %}"
+                                        >Профіль кур'єра</a>
+                                    </li>
+                                {% else %}
+                                    <li class="nav-item">
+                                        <a class="nav-link" href="{% url 'accounts:pending_verification' %}">Статус верифікації</a>
+                                    </li>
+                                {% endif %}
+                            {% endif %}
+                            {% if request.user.is_authenticated and not request.user.is_staff %}
+                                <li class="nav-item">
+                                    <a
+                                        class="nav-link {% if request.resolver_match.url_name == 'support_list' %}active{% endif %}"
+                                        href="{% url 'core:support_list' %}"
+                                    >
+                                        Підтримка
+                                        {% if nav_open_tickets_count %}
+                                            <span class="badge rounded-pill text-bg-warning text-dark ms-1">{{ nav_open_tickets_count }}</span>
+                                        {% endif %}
+                                    </a>
+                                </li>
+                            {% endif %}
+                        {% endblock %}
+                    </ul>
+                    <div class="d-flex align-items-center gap-2 flex-wrap pt-2 pt-lg-0">
+                        {% block nav_auth %}
+                            {% if request.user.is_authenticated %}
+                                <span class="sd-user-chip">
+                                    <span class="sd-user-avatar-mini" aria-hidden="true">
+                                        {{ request.user.full_name|default:request.user.email|slice:":1"|upper }}
+                                    </span>
+                                    <span class="text-truncate" style="max-width: 150px;">
+                                        {{ request.user.full_name|default:request.user.email }}
+                                    </span>
+                                </span>
+                                {% if request.user.is_staff %}
+                                    <a class="btn btn-outline-primary btn-sm" href="/admin/">Адмінка</a>
+                                {% endif %}
+                                <form method="post" action="{% url 'accounts:logout' %}" class="d-inline">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm">Вийти</button>
+                                </form>
+                            {% else %}
+                                <a class="btn btn-outline-secondary btn-sm" href="{% url 'accounts:login' %}">Увійти</a>
+                                <a class="btn btn-primary btn-sm" href="{% url 'accounts:register' %}">Реєстрація</a>
+                            {% endif %}
+                        {% endblock %}
+                    </div>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main class="container py-3 py-md-4 flex-grow-1">
+        {% if nav_active_client_order and request.resolver_match.url_name != 'detail' %}
+            <div class="alert sd-active-order-strip d-flex justify-content-between align-items-center flex-wrap gap-2 py-2 px-3 mb-4" role="status">
+                <div class="small">
+                    <span class="badge bg-success me-2">Наживо</span>
+                    <strong>Активне замовлення №{{ nav_active_client_order.pk }}</strong>
+                    ({{ nav_active_client_order.venue.name }}) &middot;
+                    Статус: <strong>{{ nav_active_client_order.get_status_display }}</strong>
+                    {% if nav_active_client_order.estimated_prep_minutes %}
+                        &middot; Приготування ~{{ nav_active_client_order.estimated_prep_minutes }} хв
+                    {% endif %}
+                </div>
+                <a href="{% url 'orders:detail' nav_active_client_order.pk %}" class="btn btn-light btn-sm">
+                    Відстежувати &rarr;
+                </a>
+            </div>
+        {% endif %}
+
+        {% if messages %}
+            <div class="mb-3" aria-live="polite">
+                {% for message in messages %}
+                    <div
+                        class="alert alert-{% if message.tags == 'error' %}danger{% elif message.tags %}{{ message.tags }}{% else %}info{% endif %} alert-dismissible fade show shadow-sm"
+                        role="alert"
+                    >
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрити"></button>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="sd-footer py-4 mt-auto">
+        <div class="container">
+            <div class="row g-3 align-items-start small">
+                <div class="col-12 col-md-5">
+                    <div class="d-flex align-items-center gap-2 fw-bold text-body mb-1">
+                        <span class="sd-brand-mark" style="width: 26px; height: 26px; border-radius: 7px;" aria-hidden="true">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11v14H5z"/><path d="M15 8h4l3 4v5h-7V8z"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+                        </span>
+                        <span>SmartDelivery</span>
+                    </div>
+                    <p class="mb-0 text-muted">
+                        Швидка доставка їжі та товарів у вашому місті. Прозорі тарифи та перевірені рейтинги закладів і кур'єрів.
+                    </p>
+                </div>
+                <div class="col-6 col-md-4">
+                    <div class="fw-semibold text-body mb-1">Партнерство</div>
+                    <ul class="list-unstyled mb-0 d-flex flex-column gap-1">
+                        <li><a class="sd-footer-link" href="{% url 'accounts:register' %}?role=partner">Стати партнером</a></li>
+                        <li><a class="sd-footer-link" href="{% url 'accounts:register' %}?role=courier">Для кур'єрів</a></li>
+                    </ul>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="fw-semibold text-body mb-1">Сервіс</div>
+                    <ul class="list-unstyled mb-0 d-flex flex-column gap-1">
+                        <li><a class="sd-footer-link" href="{% url 'catalog:home' %}">Каталог закладів</a></li>
+                        <li><span class="text-muted">Час: Europe/Kyiv</span></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="border-top mt-3 pt-3 d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 small text-muted">
+                <span>&copy; SmartDelivery. Усі права захищено.</span>
+                <span>Київ &middot; Q-Commerce платформа доставки</span>
+            </div>
+        </div>
+    </footer>
+
+    <script
+        src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+        integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
+        crossorigin="anonymous"
+    ></script>
+    <script src="{% static 'js/csrf.js' %}"></script>
+    <script src="{% static 'js/phone_validation.js' %}"></script>
+    <script src="{% static 'js/password_toggle.js' %}"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

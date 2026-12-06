@@ -1,0 +1,73 @@
+{% extends "admin/base.html" %}
+{% load static %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:"SmartDelivery Admin" }}{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'css/admin_custom.css' %}">
+{% endblock %}
+
+{% block branding %}
+<div id="site-name">
+    <a href="{% url 'admin:index' %}">{{ site_header|default:"SmartDelivery — Панель адміністратора" }}</a>
+</div>
+{% if user.is_anonymous %}
+    {% include "admin/color_theme_toggle.html" %}
+{% endif %}
+{% endblock %}
+
+{% block userlinks %}
+    <a href="{% url 'admin:finance_platform_summary' %}">Зведені показники</a> /
+    {{ block.super }}
+{% endblock %}
+
+{% block content_title %}
+{{ block.super }}
+{% endblock %}
+
+{% block footer %}
+{{ block.super }}
+<script>
+(function () {
+    "use strict";
+    function getCookie(name) {
+        const prefix = name + "=";
+        const parts = (document.cookie || "").split(";");
+        for (let i = 0; i < parts.length; i += 1) {
+            const c = parts[i].trim();
+            if (c.indexOf(prefix) === 0) {
+                return decodeURIComponent(c.slice(prefix.length));
+            }
+        }
+        return "";
+    }
+    document.addEventListener("click", function (ev) {
+        const link = ev.target && ev.target.closest ? ev.target.closest('a[data-admin-post="1"]') : null;
+        if (!link) return;
+        const csrfInput = document.querySelector('input[name="csrfmiddlewaretoken"]');
+        const token = (csrfInput && csrfInput.value) || getCookie("csrftoken");
+        if (!token) return;
+        ev.preventDefault();
+        const form = document.createElement("form");
+        form.method = "POST";
+        form.action = link.getAttribute("href");
+        const csrfField = document.createElement("input");
+        csrfField.type = "hidden";
+        csrfField.name = "csrfmiddlewaretoken";
+        csrfField.value = token;
+        form.appendChild(csrfField);
+        const nextField = document.createElement("input");
+        nextField.type = "hidden";
+        nextField.name = "next";
+        nextField.value = window.location.pathname + window.location.search;
+        form.appendChild(nextField);
+        document.body.appendChild(form);
+        form.submit();
+    });
+})();
+</script>
+{% endblock %}
